@@ -294,7 +294,7 @@ Berikut adalah daftar alat dan bahan yang digunakan beserta estimasi harga. Harg
 | | **Subtotal bahan pendukung** | | **Rp35.000** |
 | | **Total estimasi** | | **Rp228.000** |
 
-Catatan: dana awal kelompok sebesar Rp90.000 (Rp15.000 × 6 anggota) digunakan untuk pembelian komponen elektronik yang menjadi prioritas. Estimasi tanpa LCD berkisar Rp88.000–149.000 tergantung toko dan ketersediaan barang; setelah LCD ditambahkan, subtotal komponen elektronik menjadi Rp168.000. Modul pendukung seperti konverter step-up HW-106, modul baterai 18650, dan sakelar tambahan tidak termasuk dalam anggaran ini karena belum dipastikan penggunaannya dan akan diputuskan setelah inspeksi komponen. Kekurangan ditanggung bersama setelah harga akhir dan ongkos kirim diketahui. Multimeter, tang, obeng, dan alat kerja lainnya diasumsikan tersedia di laboratorium sekolah. Beberapa komponen elektronik telah dipesan bersama sebelum proposal ini disusun.
+Catatan: dana awal kelompok sebesar Rp90.000 (Rp15.000 × 6 anggota) digunakan untuk pembelian komponen elektronik yang menjadi prioritas. Estimasi tanpa LCD berkisar Rp88.000–149.000 tergantung toko dan ketersediaan barang; setelah LCD ditambahkan, subtotal komponen elektronik menjadi Rp193.000. Modul pendukung seperti konverter step-up HW-106, modul baterai 18650, dan sakelar tambahan tidak termasuk dalam anggaran ini karena belum dipastikan penggunaannya dan akan diputuskan setelah inspeksi komponen. Kekurangan ditanggung bersama setelah harga akhir dan ongkos kirim diketahui. Multimeter, tang, obeng, dan alat kerja lainnya diasumsikan tersedia di laboratorium sekolah. Beberapa komponen elektronik telah dipesan bersama sebelum proposal ini disusun.
 
 ## **3.3 Rancangan Sistem dan Diagram Blok**
 
