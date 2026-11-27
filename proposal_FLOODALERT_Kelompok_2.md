@@ -286,12 +286,13 @@ Berikut adalah daftar alat dan bahan yang digunakan beserta estimasi harga. Harg
 | 8 | Kabel jumper | 1 set | Rp10.000 |
 | 9 | Kabel USB dan sumber daya 5 V | 1 | Rp15.000 |
 | 10 | LCD karakter 16×2 dengan adapter I²C | 1 | Rp35.000 |
-| | **Subtotal komponen elektronik** | | **Rp168.000** |
-| 11 | Wadah plastik transparan | 1 | Rp15.000 |
-| 12 | Kotak pelindung rangkaian | 1 | Rp10.000 |
-| 13 | Papan dasar dan perekat | 1 set | Rp10.000 |
+| 11 | INA219 CJMCU-219 | 1 | Rp25.000 |
+| | **Subtotal komponen elektronik** | | **Rp193.000** |
+| 12 | Wadah plastik transparan | 1 | Rp15.000 |
+| 13 | Kotak pelindung rangkaian | 1 | Rp10.000 |
+| 14 | Papan dasar dan perekat | 1 set | Rp10.000 |
 | | **Subtotal bahan pendukung** | | **Rp35.000** |
-| | **Total estimasi** | | **Rp203.000** |
+| | **Total estimasi** | | **Rp228.000** |
 
 Catatan: dana awal kelompok sebesar Rp90.000 (Rp15.000 × 6 anggota) digunakan untuk pembelian komponen elektronik yang menjadi prioritas. Estimasi tanpa LCD berkisar Rp88.000–149.000 tergantung toko dan ketersediaan barang; setelah LCD ditambahkan, subtotal komponen elektronik menjadi Rp168.000. Modul pendukung seperti konverter step-up HW-106, modul baterai 18650, dan sakelar tambahan tidak termasuk dalam anggaran ini karena belum dipastikan penggunaannya dan akan diputuskan setelah inspeksi komponen. Kekurangan ditanggung bersama setelah harga akhir dan ongkos kirim diketahui. Multimeter, tang, obeng, dan alat kerja lainnya diasumsikan tersedia di laboratorium sekolah. Beberapa komponen elektronik telah dipesan bersama sebelum proposal ini disusun.
 
@@ -444,12 +445,12 @@ Untuk jumlah pengulangan \(n = 5\), selang kepercayaan 95% dari rata-rata dituli
 
 | No. | Kebutuhan | Jumlah |
 | --- | --------- | ------ |
-| 1 | Komponen elektronik termasuk LCD | Rp168.000 |
+| 1 | Komponen elektronik termasuk LCD | Rp193.000 |
 | 2 | Bahan pendukung miniatur | Rp35.000 |
-| | **Total estimasi (harga terkini)** | **Rp203.000** |
+| | **Total estimasi (harga terkini)** | **Rp228.000** |
 | | Kisaran total tanpa LCD (estimasi sebelumnya) | Rp123.000–184.000 |
 | | **Dana awal kelompok (6 × Rp15.000)** | **Rp90.000** |
-| | **Estimasi kekurangan pada harga terkini** | **Rp113.000** |
+| | **Estimasi kekurangan pada harga terkini** | **Rp138.000** |
 
 Anggaran di atas belum termasuk ongkos kirim dan kemungkinan perubahan harga. Kami menyiapkan dana cadangan sekitar Rp30.000 untuk mengantisipasi kebutuhan tambahan seperti kabel tambahan atau penggantian komponen yang rusak.
 

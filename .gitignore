@@ -3,6 +3,7 @@
 
 # Firmware secrets — never commit WiFi credentials
 firmware/SMARTLUX/secrets.h
+firmware/FLOODALERT/secrets.h
 
 # Local environment files — never commit credentials or tokens
 .env
@@ -13,6 +14,8 @@ firmware/SMARTLUX/secrets.h
 .pio/
 firmware/SMARTLUX/.pio/
 firmware/SMARTLUX/build/
+firmware/FLOODALERT/.pio/
+firmware/FLOODALERT/build/
 compile_commands.json
 *.stl
 

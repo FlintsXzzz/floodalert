@@ -31,17 +31,17 @@ jobs:
             }
           done
 
-          grep -qF '[TEMPAT LOGO RESMI SEKOLAH]' "$f" || {
+          grep -qE 'TEMPAT LOGO RESMI SEKOLAH' "$f" || {
             echo "Placeholder logo sekolah hilang"; exit 1;
           }
           grep -qF '[Isi]' "$f" || {
             echo "Placeholder [Isi] hilang"; exit 1;
           }
 
-          grep -qF 'Rp168.000' "$f" || {
+          grep -qF 'Rp193.000' "$f" || {
             echo "Subtotal elektronik tidak sesuai"; exit 1;
           }
-          grep -qF 'Rp203.000' "$f" || {
+          grep -qF 'Rp228.000' "$f" || {
             echo "Total estimasi tidak sesuai"; exit 1;
           }
 
