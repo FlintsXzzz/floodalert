@@ -155,6 +155,7 @@ static bool buzzerOn = false;
 static unsigned long lastWetMs = 0;
 
 static bool lcdOk = false;
+static bool lcdFound = false;
 static uint8_t lcdAddr = LCD_ADDR_PRIMARY;
 static bool inaOk = false;
 static float busV = 0.0f;
@@ -299,12 +300,8 @@ static void handleConfig() {
   const bool hasArgs = server.hasArg("delay_s") || server.hasArg("sensor_on") ||
                        server.hasArg("sensor_off") || server.hasArg("mode");
   if (!hasArgs) {
-    char body[160];
-    snprintf(body, sizeof(body),
-             "{\"delay_s\":%d,\"sensor_on\":%d,\"sensor_off\":%d,\"mode\":\"%s\"}",
-             delayS, sensorOn, sensorOff, faModeKeyFor(mode));
-    sendHeaders();
-    server.send(200, "application/json", body);
+    if (!authorized()) return;
+    handleConfigReadback();
     return;
   }
 
@@ -486,11 +483,15 @@ void setup() {
   Wire.beginTransmission(LCD_ADDR_PRIMARY);
   if (Wire.endTransmission() == 0) {
     lcdAddr = LCD_ADDR_PRIMARY;
+    lcdFound = true;
   } else {
     Wire.beginTransmission(LCD_ADDR_ALT);
-    if (Wire.endTransmission() == 0) lcdAddr = LCD_ADDR_ALT;
+    if (Wire.endTransmission() == 0) {
+      lcdAddr = LCD_ADDR_ALT;
+      lcdFound = true;
+    }
   }
-  if (lcdAddr == LCD_ADDR_PRIMARY || lcdAddr == LCD_ADDR_ALT) {
+  if (lcdFound) {
     lcd = new LiquidCrystal_I2C(lcdAddr, 16, 2);
     lcd->init();
     lcd->backlight();
