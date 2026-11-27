@@ -120,20 +120,28 @@ void test_fa_mqtt_contract(void) {
   TEST_ASSERT_EQUAL_UINT32(30000UL, faMqttNextBackoffMs(4));
   TEST_ASSERT_EQUAL_UINT32(30000UL, faMqttNextBackoffMs(99));
 
-  // Topic prefixes default to floodalert / homeassistant.
+  // Topic prefixes default to floodalert / homeassistant. The state topic is
+  // shared via FA_MQTT_TOPIC_* constants between the topic generator and the
+  // discovery config, so they cannot drift.
   char out[128];
   TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_TELE, "ab12cd", "ab12cd", out, sizeof(out)));
-  TEST_ASSERT_EQUAL_STRING("floodalert/ab12cd/telemetry", out);
+  TEST_ASSERT_EQUAL_STRING("floodalert/ab12cd/state", out);
+  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_LWT, "ab12cd", "ab12cd", out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING("floodalert/ab12cd/will", out);
   TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_DISCOVERY, "ab12cd", "power", out, sizeof(out)));
   TEST_ASSERT_EQUAL_STRING("homeassistant/ab12cd/power/config", out);
 
-  // Retained discovery config builds for an entity.
+  // Retained discovery config builds for an entity; its state topic must equal
+  // the topic the device generates (cross-check, no drift).
   char cfg[1024];
   const FaMqttEntity *e0 = faMqttEntities(nullptr);
   const size_t cfgLen = faBuildDiscoveryConfig(&e0[0], "ab12cd", cfg, sizeof(cfg));
   TEST_ASSERT_TRUE(cfgLen > 0);
   cfg[cfgLen] = '\0';
   TEST_ASSERT_NOT_NULL(strstr(cfg, "\"unique_id\":\"floodalert_ab12cd_alarm\""));
+  char stateTopic[128];
+  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_TELE, "ab12cd", "ab12cd", stateTopic, sizeof(stateTopic)));
+  TEST_ASSERT_NOT_NULL(strstr(cfg, stateTopic));
 }
 
 int main() {

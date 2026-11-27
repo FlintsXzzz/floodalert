@@ -22,6 +22,12 @@
 // Reconnect backoff ceiling (ms) so doubling never overflows.
 #define FA_MQTT_BACKOFF_CAP_MS 30000UL
 
+// Shared MQTT topic suffixes: single source of truth so the discovery config
+// and the topic generators cannot drift apart.
+#define FA_MQTT_TOPIC_STATE_SUFFIX "/state"
+#define FA_MQTT_TOPIC_AVAILABILITY_SUFFIX "/availability"
+#define FA_MQTT_TOPIC_LWT_SUFFIX "/will"
+
 // Mode encoding shared by the pure helpers and the persisted sketch config.
 enum FaMode {
   FA_MODE_AUTO = 0,
@@ -284,10 +290,15 @@ static inline size_t faBuildDiscoveryConfig(const FaMqttEntity *entity, const ch
   const char *node = uniqueId;
   size_t pos = 0;
   size_t n = faAppendf(out, size, pos,
-      "{\"name\":\"%s\",\"unique_id\":\"%s_%s_%s\",\"state_topic\":\"%s/%s/state\","
-      "\"availability_topic\":\"%s/%s/availability\",\"expire_after\":60,"
-      "\"json_attributes_topic\":\"%s/%s/state\"",
-      entity->name, prefix, node, entity->id, prefix, node, prefix, node, prefix, node);
+      "{\"name\":\"%s\",\"unique_id\":\"%s_%s_%s\","
+      "\"state_topic\":\"%s/%s%s\","
+      "\"availability_topic\":\"%s/%s%s\","
+      "\"expire_after\":60,"
+      "\"json_attributes_topic\":\"%s/%s%s\"",
+      entity->name, prefix, node, entity->id,
+      prefix, node, FA_MQTT_TOPIC_STATE_SUFFIX,
+      prefix, node, FA_MQTT_TOPIC_AVAILABILITY_SUFFIX,
+      prefix, node, FA_MQTT_TOPIC_STATE_SUFFIX);
   if (n == 0) return 0;
   pos = n;
   if (entity->deviceClass) {
@@ -321,11 +332,11 @@ static inline bool faMqttTopic(int kind, const char *node, const char *id, char 
   switch (kind) {
     case FA_MQTT_TELE:
       if (!node) return false;
-      w = snprintf(out, size, "%s/%s/telemetry", p, node);
+      w = snprintf(out, size, "%s/%s%s", p, node, FA_MQTT_TOPIC_STATE_SUFFIX);
       break;
     case FA_MQTT_LWT:
       if (!node) return false;
-      w = snprintf(out, size, "%s/%s/will", p, node);
+      w = snprintf(out, size, "%s/%s%s", p, node, FA_MQTT_TOPIC_LWT_SUFFIX);
       break;
     case FA_MQTT_DISCOVERY:
       if (!node || !id) return false;
