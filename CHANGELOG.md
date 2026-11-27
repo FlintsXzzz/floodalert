@@ -6,6 +6,50 @@ dan proyek memakai [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-27
+
+Parity penuh: proposal, firmware, tes, CI, enclosure, dan dokumentasi kini
+sejalan. Semua angka di bawah berasal dari perintah verifikasi yang dijalankan
+pada 2026-11-27; kompilasi lolos bukan bukti fisik (lihat hardware gate).
+
+### Added
+
+- Firmware ESP32 (`firmware/FLOODALERT/`): logika murni `fa*` di `logic.h`,
+  LCD 16×2 I²C (0x27/0x3F) dengan deteksi keberadaan modul, indikator merah/
+  hijau, buzzer, pembacaan sensor GPIO34 dengan histeresis 10–20%, dan INA219
+  high-side (0x40, shunt 0,1 Ω, 32 V/2 A) untuk V/I/P dan energi Wh.
+- Dashboard lokal di `http://floodalert.local` dengan 22 kunci `/api/status`,
+  `/api/config`, `/api/override`, `/api/history`, `/api/export`, dan `/chart`.
+  Riwayat 60 sampel dan NVS menyimpan ambang, delay, mode, dan energi.
+- MQTT + Home Assistant discovery (9 entitas, retained) sebagai opsi kompilasi
+  `FLOODALERT_ENABLE_MQTT`; LWT dipasang sebelum CONNECT.
+- OTA opt-in di `floodalert.local:8266` hanya dengan `FLOODALERT_OTA_PASS`
+  minimal 8 karakter; kata sandi OTA terpisah dari token dashboard.
+- Kotak parametrik OpenSCAD `hardware/enclosure/` beserta `params.csv` dan
+  panduan pencetakan. STL sengaja tidak disimpan.
+- 11 tes Unity (`tests/native/`) dan 22 tes repo (`tests/repo/`);
+  `docs/calibration.md` berisi prosedur kalibrasi LCD, ambang, buzzer, INA219.
+
+### Security
+
+- `/api/override` dan tulis `/api/config` memerlukan cookie `floodalert_auth`;
+  token dari `FLOODALERT_TOKEN` atau 12 digit heksadesimal efuse MAC, dengan
+  pembatasan satu aksi per 300 ms setelah validasi argumen.
+- Seluruh halaman memakai CSP `default-src 'none'` dan `nosniff`; perangkat
+  ditujukan untuk trusted LAN, bukan internet publik. Kata sandi OTA tidak
+  boleh memakai token dashboard.
+
+### Changed
+
+- Proposal disinkronkan: INA219 masuk spesifikasi komponen, diagram blok, tabel
+  pin, perakitan, prosedur Uji F, K3, dan Lampiran 3. RAB tetap Rp193.000 /
+  Rp228.000 dan satu tingkat peringatan tetap dipertahankan.
+- Verifikasi: guard proposal lolos; arduino-cli 1.009.692 B flash (77%) /
+  61.400 B RAM (18%); PlatformIO `esp32dev` 996.992 B (76,1%) / 61.384 B,
+  `esp32dev-mqtt` 1.001.432 B (76,4%) / 63.248 B, `esp32dev-ota` 1.017.631 B
+  (77,6%) / 63.880 B, `esp32dev-mqtt-ota` 1.022.007 B (78,0%) / 65.744 B;
+  tes native 11/11, tes repo 22/22.
+
 ## [0.1.0] - 2026-11-27
 
 Rilis pertama: proposal Ujian Praktik Fisika Kelompok 2 lengkap dengan
@@ -39,5 +83,6 @@ struktur BAB I–V, format data pengujian, dan infrastruktur repositori.
 - Pelaporan kerentanan memakai GitHub private vulnerability reporting, bukan
   Issue publik. Lihat `.github/SECURITY.md`.
 
-[Unreleased]: https://github.com/FlintsXzzz/floodalert/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/FlintsXzzz/floodalert/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/FlintsXzzz/floodalert/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/FlintsXzzz/floodalert/releases/tag/v0.1.0

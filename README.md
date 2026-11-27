@@ -2,28 +2,73 @@
 
 Proposal Ujian Praktik Fisika Kelas XII SMAN Cahaya Madani Banten Boarding School, Tahun Ajaran 2026/2027.
 
-FLOODALERT adalah alat peraga peringatan ketinggian air berbasis sensor konduktivitas, ESP32, dan LCD 16×2. Ketika air menyentuh sensor, LED merah dan buzzer aktif serta LCD menampilkan `AIR TINGGI!`; jika tidak, LED hijau menyala dan LCD menampilkan `STATUS: AMAN`. Sistem hanya memiliki **satu tingkat peringatan** dengan dua nilai ambang (`SENSOR_ON`/`SENSOR_OFF`) sebagai histeresis — bukan alarm multi-level dan bukan pengukur ketinggian air kontinu.
+FLOODALERT adalah alat peraga peringatan ketinggian air berbasis sensor konduktivitas, ESP32, LCD 16×2, dan INA219. Ketika air menyentuh sensor, LED merah dan buzzer aktif serta LCD menampilkan `AIR TINGGI!`; jika tidak, LED hijau menyala dan LCD menampilkan `STATUS: AMAN`. Sistem hanya memiliki **satu tingkat peringatan** dengan dua nilai ambang (`SENSOR_ON`/`SENSOR_OFF`) sebagai histeresis — bukan alarm multi-level dan bukan pengukur ketinggian air kontinu.
 
 ## Isi repositori
 
 | File | Keterangan |
 | ---- | ---------- |
 | `proposal_FLOODALERT_Kelompok_2.md` | Proposal lengkap (BAB I–V + lampiran format data) |
-| `Juknis.pdf` | Petunjuk teknis ujian praktik |
-| `Pembagian.pdf` | Data pembagian kelompok |
+| `firmware/FLOODALERT/` | Sketch ESP32, `logic.h`, empat env PlatformIO, `secrets.example.h` |
+| `tests/native/` | 11 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
+| `tests/repo/` | 22 tes Node untuk kontrak firmware, MQTT, kebersihan, dan proposal |
+| `hardware/enclosure/` | Kotak parametrik OpenSCAD + `params.csv` (STL tidak disimpan) |
+| `.github/workflows/ci.yml` | Guard proposal, compile, empat env PIO, dan kedua suite tes |
+| `docs/QUALITY-BAR.md` | Enam perintah verifikasi dan definisi selesai |
+| `docs/calibration.md` | Prosedur kalibrasi LCD, ambang, buzzer, dan INA219 |
+| `Juknis.pdf`, `Pembagian.pdf` | Petunjuk teknis dan data pembagian kelompok |
 | `LICENSE` | MIT untuk kode, CC BY 4.0 untuk proposal |
-| `.gitignore` | Pengecualian file build dan rahasia |
 
-## Perangkat keras (ringkas)
+## Perangkat keras
 
-- ESP32 DevKit: GPIO34 = sinyal sensor (ADC1, maks 3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = I²C LCD.
+- ESP32 DevKit: GPIO34 = sinyal sensor (ADC1, input-only, maks 3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = I²C LCD dan INA219.
+- INA219 CJMCU-219 high-side pada jalur 5 V, shunt 0,1 Ω, kalibrasi 32 V/2 A, alamat 0x40. Mengukur V/I/P dan mengintegrasikan energi Wh; multimeter dipakai sebagai pembanding dan fallback.
 - Buzzer modul 3 kaki 3,3 V langsung; jika arus melebihi kemampuan pin, pakai transistor NPN + resistor basis dan dioda flyback untuk beban induktif.
 - LCD wajib diverifikasi dulu: I²C (alamat umum 0x27/0x3F) atau paralel 16 pin. Pull-up 5 V pada SDA/SCL harus diturunkan ke ≤3,6 V sebelum disambung ke ESP32.
-- Satu sumber 5 V teratur saja. Jangan menggabungkan dua keluaran konverter, jangan memberi 5 V ke pin 3V3.
+- Satu sumber 5 V teratur saja. Jangan menggabungkan dua keluaran konverter, jangan memberi 5 V ke pin 3V3. Saat mengukur, kabel USB pemrograman diputus.
+- Kotak elektronik dipisahkan dari wadah air; lihat `hardware/enclosure/README.md`.
 
-## Status
+## Perintah build dan tes
 
-Proposal ini masih berisi placeholder `[Isi]` untuk NIS dan data hasil pengujian. Nilai ambang sensor **harus ditentukan dari kalibrasi**, bukan dari contoh `batasAir = 1500`. Hasil pengukuran final dan foto dokumentasi belum diisi.
+```
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/FLOODALERT
+pio run -d firmware/FLOODALERT -e esp32dev
+pio run -d firmware/FLOODALERT -e esp32dev-mqtt
+pio run -d firmware/FLOODALERT -e esp32dev-ota
+pio run -d firmware/FLOODALERT -e esp32dev-mqtt-ota
+pio test -d tests/native -e native
+node --test tests/repo/*.test.js
+```
+
+Jalankan env PlatformIO **berurutan** untuk menghindari race build directory pada mount WSL. Versi terkunci: Arduino CLI 1.6.0, core ESP32 3.3.12, PlatformIO 6.2.0. `sketch.yaml` memakai profil bernama `floodalert` tanpa `default_profile`, sehingga perintah `--fqbn` di atas tetap berfungsi.
+
+Hasil verifikasi 2026-11-27: guard proposal lolos; arduino-cli 1.009.692 B flash (77%) / 61.400 B RAM (18%); PIO `esp32dev` 996.992 B (76,1%) / 61.384 B, `esp32dev-mqtt` 1.001.432 B (76,4%) / 63.248 B, `esp32dev-ota` 1.017.631 B (77,6%) / 63.880 B, `esp32dev-mqtt-ota` 1.022.007 B (78,0%) / 65.744 B; tes native 11/11 dan repo 22/22.
+
+## Dashboard dan API
+
+Perangkat tersedia di `http://floodalert.local` (mDNS, fallback AP `FLOODALERT-XXXX` setelah 20 s). Halaman `/chart` menampilkan riwayat daya/energi tanpa memakai CDN.
+
+| Endpoint | Akses | Fungsi |
+| -------- | ----- | ------ |
+| `GET /` | Publik | Dashboard status dan kontrol mode |
+| `GET /api/status` | Publik | 22 kunci status sensor, alarm, INA219, WiFi, mode |
+| `GET /api/config` | Baca publik, tulis bertoken | Delay 5–200 s dan frekuensi PWM |
+| `GET /api/override?mode=auto\|on\|off` | Bertoken | Mode AUTO / aktif / nonaktif |
+| `GET /api/history` | Publik | Riwayat 60 sampel `t_s,mw,wet` |
+| `GET /api/export` | Publik | Riwayat CSV |
+| `GET /chart` | Publik | Grafik dan kontrol konfigurasi |
+
+Token dashboard berasal dari `FLOODALERT_TOKEN` di `firmware/FLOODALERT/secrets.h` (git-ignored; salin dari `secrets.example.h`), atau 12 digit heksadesimal dari `ESP.getEfuseMac()` yang dicetak ke Serial. Enrol sekali lewat `http://floodalert.local/?t=<token>` untuk mendapat cookie `floodalert_auth`. `/api/override` dan tulis `/api/config` dibatasi satu aksi per 300 ms.
+
+## Opsi kompilasi
+
+- `FLOODALERT_ENABLE_MQTT`: aktifkan MQTT + discovery Home Assistant (9 entitas) dengan broker dari `FLOODALERT_BROKER`. Default mati; tidak ada kode MQTT di build dasar.
+- `FLOODALERT_OTA_PASS`: kata sandi OTA minimal 8 karakter; OTA hanya aktif bila ditentukan, listen di `floodalert.local:8266`. Kata sandi ini **tidak** boleh sama dengan token dashboard.
+- `FLOODALERT_SENSOR_INVERT`: balik logika sensor bila modul terbaca terbalik.
+
+## Status dan batasan
+
+Proposal masih berisi placeholder `[Isi]` untuk NIS dan data hasil pengujian. Nilai ambang sensor **harus ditentukan dari kalibrasi**, bukan dari contoh `batasAir = 1500`. Hasil pengukuran final, foto dokumentasi, dan uji perangkat keras nyata belum dilakukan — compile yang lolos bukan bukti fisik. Jaringan dipercaya (trusted LAN); token tidak menggantikan TLS.
 
 ## Lisensi
 

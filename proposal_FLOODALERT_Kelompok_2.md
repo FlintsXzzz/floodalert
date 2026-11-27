@@ -242,7 +242,8 @@ ESP32 DevKit dipilih karena memiliki ADC, beberapa pin digital, dan sudah banyak
 | LCD karakter | 16×2 dengan adapter I²C (alamat umum 0x27 atau 0x3F) | Menampilkan `STATUS: AMAN` dan `AIR TINGGI!` |
 | Breadboard dan kabel jumper | Standar | Menyusun rangkaian sementara |
 | Sumber daya | USB 5 V atau baterai, regulator 3,3 V on-board | Menyalakan ESP32 dan sensor |
-| Multimeter digital | Mode V, Ω, dan A | Mengukur besaran listrik |
+| Multimeter digital | Mode V, Ω, dan A | Mengukur besaran listrik dan memeriksa hasil INA219 |
+| INA219 CJMCU-219 | Shunt 0,1 Ω, rentang 32 V/2 A, alamat I²C 0x40 | Mengukur tegangan dan arus pada jalur 5 V secara terus-menerus |
 
 ## **2.8 Prinsip Kerja dan Logika Kontrol FLOODALERT**
 
@@ -313,12 +314,14 @@ Rancangan sistem terdiri atas tiga bagian utama: bagian masukan (sensor dan air)
                 └──┬────────┬────────┬──────┬──┘
           GPIO26   │ GPIO27 │ GPIO25 │ GPIO21/22
              │     │        │        │      │
-         LED merah │  LED hijau   buzzer   LCD 16×2 I²C
+         LED merah │  LED hijau   buzzer   LCD 16×2 I²C + INA219 0x40
              └─────┴────────┴────────┴──────┘
                     status ditampilkan juga di LCD
 ```
 
 Indikator bersifat eksklusif: hanya satu warna LED yang menyala pada satu waktu. Buzzer hanya aktif bersama LED merah. LCD menampilkan `STATUS: AMAN` pada kondisi normal dan `AIR TINGGI!` pada kondisi bahaya. Posisi sensor ditandai pada dinding wadah menggunakan penggaris dan spidol sesuai tinggi batas yang dipilih.
+
+INA219 dipasang secara high-side pada jalur 5 V sebelum cabang ke ESP32, sensor, LED, dan buzzer. Modul ini berbagi bus I²C dengan LCD (GPIO21/22) sehingga alamatnya tidak boleh bentrok dengan alamat LCD. INA219 mencatat tegangan, arus, daya, dan energi; bila modul tidak terdeteksi, sistem tetap berjalan dan pengukuran memakai multimeter seperti prosedur Subbab 3.7-F.
 
 ## **3.4 Tabel Koneksi Pin dan Ketentuan Rangkaian**
 
@@ -339,6 +342,11 @@ Indikator bersifat eksklusif: hanya satu warna LED yang menyala pada satu waktu.
 | LCD I²C | GND | GND ESP32 |
 | LCD I²C | SDA | GPIO21 ESP32 |
 | LCD I²C | SCL | GPIO22 ESP32 |
+| INA219 | VIN+ | Jalur 5 V sisi sumber (sebelum shunt) |
+| INA219 | VIN− | Jalur 5 V menuju ESP32, sensor, LED, dan buzzer |
+| INA219 | GND | GND ESP32 (satu titik bersama) |
+| INA219 | SDA | GPIO21 ESP32 (berbagi dengan LCD) |
+| INA219 | SCL | GPIO22 ESP32 (berbagi dengan LCD) |
 
 Ketentuan penting:
 
@@ -349,6 +357,7 @@ Ketentuan penting:
 5. Rangkaian elektronik diletakkan di kotak terpisah dari wadah air.
 6. Jenis LCD harus diperiksa lebih dulu dari foto bagian belakang: adapter I²C memakai SDA/SCL seperti pada tabel, sedangkan LCD paralel 16 pin memakai tujuh pin data/control dan tidak dapat langsung disamakan. Jika adapter I²C memiliki resistor pull-up ke 5 V, tegangan pada SDA/SCL dapat melebihi batas aman GPIO ESP32 (sekitar 3,6 V); gunakan adapter 3,3 V, lepas pull-up 5 V, atau tambahkan penggeser level sebelum menyambung.
 7. Gunakan hanya satu sumber 5 V yang teregulasi. Keluaran dua modul konverter tidak boleh disambung paralel, tegangan 5 V tidak boleh masuk ke pin 3V3, dan sumber USB, 5 V, serta 3V3 merupakan pilihan yang saling eksklusif.
+8. INA219 dipasang high-side dengan shunt 0,1 Ω dan kalibrasi 32 V/2 A. Kabel USB pemrograman diputus saat pengukuran daya agar hanya satu jalur 5 V yang aktif. Alamat I²C 0x40 tidak boleh bentrok dengan LCD; bila modul absen, sistem memakai pembacaan multimeter.
 
 ## **3.5 Variabel Penelitian**
 
@@ -371,9 +380,10 @@ Ketentuan penting:
 5. Memasang LED merah dan hijau dengan resistor 220 Ω masing-masing ke GPIO26 dan GPIO27.
 6. Memasang buzzer ke GPIO25; apabila arus buzzer melebihi batas pin, menggunakan transistor penggerak seperti dijelaskan pada Subbab 2.5.
 7. Memastikan jenis LCD dari foto bagian belakang, lalu menghubungkan LCD ke GPIO21 (SDA) dan GPIO22 (SCL) apabila memakai adapter I²C; memeriksa tegangan pull-up agar tidak melebihi 3,6 V.
-8. Memeriksa seluruh sambungan dengan multimeter mode kontinuitas sebelum menyambungkan sumber daya.
-9. Memindai alamat I²C dari Serial Monitor untuk mencatat alamat LCD yang sebenarnya (umumnya 0x27 atau 0x3F), lalu mengunggah program ke ESP32 dan mencatat pembacaan sensor dalam kondisi kering.
-10. Mengisi wadah dengan air secara perlahan hingga menyentuh sensor dan mencatat perubahan pembacaan beserta tampilan LCD.
+8. Memasang INA219 high-side pada jalur 5 V (VIN+ ke sisi sumber, VIN− ke sisi beban) dan menyambungkan SDA/SCL-nya ke GPIO21/GPIO22 yang sudah dipakai LCD, dengan GND disatukan.
+9. Memeriksa seluruh sambungan dengan multimeter mode kontinuitas sebelum menyambungkan sumber daya.
+10. Memindai alamat I²C dari Serial Monitor untuk mencatat alamat LCD (umumnya 0x27 atau 0x3F) dan alamat INA219 (0x40), lalu mengunggah program ke ESP32 dan mencatat pembacaan sensor dalam kondisi kering.
+11. Mengisi wadah dengan air secara perlahan hingga menyentuh sensor dan mencatat perubahan pembacaan beserta tampilan LCD.
 
 ## **3.7 Prosedur Pengujian**
 
@@ -399,7 +409,7 @@ Mengulang percobaan naik-turun minimal lima kali dan mencatat apakah sistem kemb
 
 ### **F. Uji besaran listrik**
 
-Mengukur tegangan sumber, tegangan pada LED, dan arus rangkaian pada kondisi normal dan bahaya menggunakan multimeter. Daya dihitung dengan \(P = V \times I\). Hasil dicatat pada Lampiran 3.
+Mengukur tegangan sumber, tegangan pada LED, dan arus rangkaian pada kondisi normal dan bahaya. INA219 mencatat tegangan dan arus pada jalur 5 V setiap detik serta menghitung \(P = V \times I\) dan energi \(E = \sum P\,\Delta t / 3600\) dalam Wh; multimeter dipakai sebagai pembanding dan fallback bila modul tidak terdeteksi. Kabel USB pemrograman diputus selama pengukuran supaya hanya satu sumber 5 V yang aktif. Energi sistem dibandingkan dengan kondisi alarm yang dinyalakan terus untuk memperkirakan penghematan relatif; hasil dicatat pada Lampiran 3 beserta rata-rata dan simpangan baku.
 
 ### **G. Uji fisik dan kerapian**
 
@@ -469,6 +479,7 @@ Anggaran di atas belum termasuk ongkos kirim dan kemungkinan perubahan harga. Ka
 11. Jika modul baterai Li-ion 18650 dipakai, pastikan baterai memiliki rangkaian proteksi dan tidak digunakan bersamaan dengan sumber USB. Modul tambahan ini bersifat opsional dan di luar lingkup anggaran proposal.
 12. Sebelum menyambungkan LCD, pastikan tegangan sinyal SDA/SCL tidak melebihi 3,6 V agar pin ESP32 tidak rusak.
 13. Saat mengukur, voltmeter dipasang paralel, amperemeter seri, dan ohmmeter hanya dipakai setelah sumber daya dilepas.
+14. Saat mengukur memakai INA219, kabel USB pemrograman diputus dan hanya satu sumber 5 V yang aktif; jangan menyentuh shunt atau kabel sensor ketika sistem berada di bawah tegangan.
 
 ## **3.13 Kesesuaian dengan Juknis**
 
@@ -565,11 +576,13 @@ Nilai ambang turun: `SENSOR_OFF = `[Isi]`
 
 ## **Lampiran 3. Pengukuran Besaran Listrik**
 
-| No. | Kondisi | Tegangan sumber (V) | Tegangan LED (V) | Arus rangkaian (mA) | Daya (mW) |
-| --- | ------- | ------------------- | ---------------- | ------------------- | --------- |
-| 1 | Normal (LED hijau) | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
-| 2 | Bahaya (LED merah + buzzer) | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
-| 3 | Buzzer aktif saja | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
+| No. | Kondisi | Tegangan sumber (V) | Tegangan LED (V) | Arus rangkaian (mA) | Daya (mW) | Arus INA219 (mA) | Daya INA219 (mW) |
+| --- | ------- | ------------------- | ---------------- | ------------------- | --------- | ---------------- | ---------------- |
+| 1 | Normal (LED hijau) | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
+| 2 | Bahaya (LED merah + buzzer) | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
+| 3 | Buzzer aktif saja | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
+
+Catatan: kolom INA219 diisi dari pembacaan modul pada jalur 5 V; kolom multimeter tetap dipakai sebagai pembanding. Daya dihitung \(P = V \times I\) dan energi \(\sum P\,\Delta t/3600\) dalam Wh. Seluruh angka harus berasal dari pengukuran nyata.
 
 ## **Lampiran 4. Dokumentasi**
 

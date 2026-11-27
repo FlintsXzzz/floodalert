@@ -19,20 +19,31 @@ membalas dalam 48 jam dan menutup masalah yang terkonfirmasi dalam 14 hari.
 
 ## Catatan keamanan proyek ini
 
-FLOODALERT adalah repositori dokumentasi, bukan perangkat IoT dan bukan layanan
-jaringan. Tidak ada firmware, dashboard, API, atau kredensial di sini.
+FLOODALERT kini memuat firmware ESP32 dengan dashboard lokal. Perangkat
+dirancang untuk **trusted LAN** dan bukan untuk internet publik.
 
-- Jangan commit kata sandi, token, kunci API, atau data pribadi siswa ke
-  repositori. Pertahankan placeholder `[Isi]` untuk NIS dan data hasil
-  pengujian sampai diisi secara sengaja oleh kelompok.
-- `Juknis.pdf` dan `Pembagian.pdf` ikut disalin dari repositori SMARTLUX yang
-  sudah publik. Periksa kembali isi `Pembagian.pdf` bila data anggota tidak
-  ingin dipublikasikan; berkas dapat dihapus dari repositori ini.
-- Workflow CI hanya membaca berkas dan menjalankan pemeriksaan teks; tidak
-  mengunggah artefak, tidak memakai secrets, dan tidak memiliki izin tulis
-  selain `contents: read`.
-- Dependabot hanya memantau versi GitHub Actions. Tidak ada manifest paket
-  bahasa di repositori ini, sehingga tidak ada pembaruan dependensi otomatis
-  untuk perangkat lunak lain.
-- Jika kemudian firmware ditambahkan, jangan gunakan ulang token turunan MAC
-  SMARTLUX sebagai kata sandi: ancaman dan model kepercayaannya berbeda.
+- Token dashboard berasal dari `FLOODALERT_TOKEN` di `secrets.h` (git-ignored)
+  atau 12 digit heksadesimal dari `ESP.getEfuseMac()`. Enrol lewat
+  `http://floodalert.local/?t=<token>` sekali untuk mendapat cookie
+  `floodalert_auth` (HttpOnly, SameSite=Strict). Token MAC dapat dihitung oleh
+  siapa pun di LAN; gunakan token buatan bila jaringan tidak benar-benar
+  terpercaya.
+- `/api/status` dan `/chart` dapat dibaca publik. `/api/override` dan tulis
+  `/api/config` memerlukan cookie yang valid dan dibatasi satu aksi per 300 ms;
+  validasi argumen dilakukan sebelum pembatasan agar masukan buruk tidak
+  memakai slot.
+- OTA bersifat opt-in: hanya aktif bila `FLOODALERT_OTA_PASS` berisi minimal
+  8 karakter, listen di `floodalert.local:8266`. Kata sandi OTA **tidak**
+  boleh memakai token dashboard; keduanya memperbarui hak yang berbeda dan
+  token MAC mudah ditebak di LAN.
+- MQTT juga opt-in (`FLOODALERT_ENABLE_MQTT`). Broker bawaan secara sengaja
+  memakai alamat TEST-NET-1 `192.0.2.10` untuk pemeriksaan kompilasi; ganti
+  dengan broker nyata dan kredensial yang dikelola kelompok sebelum dipakai.
+- Jangan commit kata sandi, token, kunci API, atau data pribadi siswa.
+  Pertahankan placeholder `[Isi]` untuk NIS dan data hasil pengujian sampai
+  diisi secara sengaja oleh kelompok.
+- `Juknis.pdf` dan `Pembagian.pdf` ikut disalin dari proyek lama yang sudah
+  publik. Periksa kembali isi `Pembagian.pdf` bila data anggota tidak ingin
+  dipublikasikan; berkas dapat dihapus dari repositori ini.
+- Workflow CI hanya memiliki izin `contents: read`, tidak memakai secrets,
+  dan tidak mengunggah artefak. Dependabot hanya memantau versi GitHub Actions.
