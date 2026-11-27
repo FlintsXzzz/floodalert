@@ -36,7 +36,7 @@ setiap pembacaan di proposal Lampiran 1–3 sebelum menentukan ambang akhir.
    Jika modul tidak terdeteksi, firmware tetap berjalan dengan daya terbaca nol
    dan pesan di Serial; catat pembacaan multimeter manual di Lampiran 3.
 4. Catat daya `P = V × I` dengan V dalam volt dan I dalam ampere, serta energi
-   `E = Σ P·Δt/3600` (Wh) dengan Δt dalam jam. Kabel USB
+   `E = Σ P·Δt/3600` (Wh) dengan Δt dalam detik. Kabel USB
    pemrograman harus diputus agar hanya satu sumber 5 V yang aktif.
 5. Bandingkan energi pada kondisi normal dengan kondisi alarm yang dinyalakan
    terus sebagai baseline penghematan relatif.

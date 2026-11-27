@@ -357,7 +357,7 @@ Ketentuan penting:
 5. Rangkaian elektronik diletakkan di kotak terpisah dari wadah air.
 6. Jenis LCD harus diperiksa lebih dulu dari foto bagian belakang: adapter I²C memakai SDA/SCL seperti pada tabel, sedangkan LCD paralel 16 pin memakai tujuh pin data/control dan tidak dapat langsung disamakan. Jika adapter I²C memiliki resistor pull-up ke 5 V, tegangan pada SDA/SCL dapat melebihi batas aman GPIO ESP32 (sekitar 3,6 V); gunakan adapter 3,3 V, lepas pull-up 5 V, atau tambahkan penggeser level sebelum menyambung.
 7. Gunakan hanya satu sumber 5 V yang teregulasi. Keluaran dua modul konverter tidak boleh disambung paralel, tegangan 5 V tidak boleh masuk ke pin 3V3, dan sumber USB, 5 V, serta 3V3 merupakan pilihan yang saling eksklusif.
-8. INA219 dipasang high-side dengan shunt 0,1 Ω dan kalibrasi 32 V/2 A. Kabel USB pemrograman diputus saat pengukuran daya agar hanya satu jalur 5 V yang aktif. Alamat I²C 0x40 tidak boleh bentrok dengan LCD; bila modul absen, sistem memakai pembacaan multimeter.
+8. INA219 dipasang high-side dengan shunt 0,1 Ω dan kalibrasi 32 V/2 A. Kabel USB pemrograman diputus saat pengukuran daya agar hanya satu jalur 5 V yang aktif. Alamat I²C 0x40 tidak boleh bentrok dengan LCD; bila modul absen, daya terbaca nol dan pembacaan multimeter dicatat manual.
 
 ## **3.5 Variabel Penelitian**
 
@@ -409,7 +409,7 @@ Mengulang percobaan naik-turun minimal lima kali dan mencatat apakah sistem kemb
 
 ### **F. Uji besaran listrik**
 
-Mengukur tegangan sumber, tegangan pada LED, dan arus rangkaian pada kondisi normal dan bahaya. INA219 mencatat tegangan dan arus pada jalur 5 V setiap detik serta menghitung \(P = V \times I\) dengan \(V\) dalam volt dan \(I\) dalam ampere, serta energi \(E = \sum P\,\Delta t / 3600\) dalam Wh dengan \(\Delta t\) dalam jam; multimeter dipakai sebagai pembanding dan dibaca manual bila modul tidak terdeteksi. Kabel USB pemrograman diputus selama pengukuran supaya hanya satu sumber 5 V yang aktif. Energi sistem dibandingkan dengan kondisi alarm yang dinyalakan terus untuk memperkirakan penghematan relatif; hasil dicatat pada Lampiran 3 beserta rata-rata dan simpangan baku.
+Mengukur tegangan sumber, tegangan pada LED, dan arus rangkaian pada kondisi normal dan bahaya. INA219 mencatat tegangan dan arus pada jalur 5 V setiap detik serta menghitung \(P = V \times I\) dengan \(V\) dalam volt dan \(I\) dalam ampere, serta energi \(E = \sum P\,\Delta t / 3600\) dalam Wh dengan \(\Delta t\) dalam detik; multimeter dipakai sebagai pembanding dan dibaca manual bila modul tidak terdeteksi. Kabel USB pemrograman diputus selama pengukuran supaya hanya satu sumber 5 V yang aktif. Energi sistem dibandingkan dengan kondisi alarm yang dinyalakan terus untuk memperkirakan penghematan relatif; hasil dicatat pada Lampiran 3 beserta rata-rata dan simpangan baku.
 
 ### **G. Uji fisik dan kerapian**
 
@@ -582,7 +582,7 @@ Nilai ambang turun: `SENSOR_OFF = `[Isi]`
 | 2 | Bahaya (LED merah + buzzer) | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
 | 3 | Buzzer aktif saja | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
 
-Catatan: kolom INA219 diisi dari pembacaan modul pada jalur 5 V; kolom multimeter tetap dipakai sebagai pembanding. Daya dihitung \(P = V \times I\) dengan \(V\) dalam volt dan \(I\) dalam ampere; energi \(\sum P\,\Delta t/3600\) dalam Wh dengan \(\Delta t\) dalam jam. Seluruh angka harus berasal dari pengukuran nyata.
+Catatan: kolom INA219 diisi dari pembacaan modul pada jalur 5 V; kolom multimeter tetap dipakai sebagai pembanding. Daya dihitung \(P = V \times I\) dengan \(V\) dalam volt dan \(I\) dalam ampere; energi \(\sum P\,\Delta t/3600\) dalam Wh dengan \(\Delta t\) dalam detik. Seluruh angka harus berasal dari pengukuran nyata.
 
 ## **Lampiran 4. Dokumentasi**
 

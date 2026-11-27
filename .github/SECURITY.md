@@ -30,7 +30,7 @@ dirancang untuk **trusted LAN** dan bukan untuk internet publik.
   terpercaya.
 - `/api/status` dan `/chart` dapat dibaca publik. `/api/override`, baca
   `/api/config`, dan tulis `/api/config` memerlukan cookie yang valid;
-  penulisan dibatasi satu aksi per 300 ms.
+  penulisan dibatasi satu aksi per 300 ms;
   validasi argumen dilakukan sebelum pembatasan agar masukan buruk tidak
   memakai slot.
 - OTA bersifat opt-in: hanya aktif bila `FLOODALERT_OTA_PASS` berisi minimal
