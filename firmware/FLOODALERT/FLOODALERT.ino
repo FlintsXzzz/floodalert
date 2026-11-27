@@ -16,6 +16,15 @@
 #include <Preferences.h>
 #include "logic.h"
 
+#if defined(FLOODALERT_OTA_PASS)
+#include <ArduinoOTA.h>
+static const size_t OTA_PASS_LEN = sizeof(FLOODALERT_OTA_PASS) - 1u;
+#endif
+
+#if !defined(FLOODALERT_ENABLE_MQTT)
+static inline void mqttLoop() {}
+#endif
+
 #if __has_include("secrets.h")
 #include "secrets.h"
 #endif
@@ -118,6 +127,74 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
  poll(); setInterval(poll, 1000);
 </script></body></html>)slx";
 
+// Halaman riwayat sengaja ditempatkan SETELAH INDEX_HTML: CI mengukur raw
+// literal pertama sebagai dashboard. Tidak ada CDN; semua data dari perangkat.
+static const char CHART_HTML[] PROGMEM = R"slx(<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Riwayat FLOODALERT</title>
+<style>
+:root{color-scheme:dark;background:#0c1015;color:#e8edf2;font:14px system-ui,sans-serif}
+body{max-width:620px;margin:36px auto;padding:0 18px}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{color:#93a1af;margin:0 0 18px;font-size:12px}
+.card{background:#161d25;border:1px solid #26313d;border-radius:12px;padding:16px;margin-bottom:14px}
+.row{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
+.row span:last-child{color:#9fb0c0}
+.bar{height:9px;background:#1d2833;border-radius:9px;overflow:hidden;margin:6px 0 12px}
+.bar i{display:block;height:100%;background:#2d6cdf;border-radius:9px}
+.hot{background:#ff6b6b}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:left;padding:5px 4px;border-bottom:1px solid #26313d}
+th{color:#93a1af;font-weight:500}
+a{color:#7aa7ff;font-size:12px}
+</style></head><body>
+<h1>Riwayat &amp; daya</h1>
+<p class="sub">Daya diukur dari INA219 bila terpasang; bila tidak ada, nol ditampilkan apa adanya.</p>
+<div class="card">
+<div class="row"><span>Kadar sensor</span><span id="raw">-</span></div>
+<div class="bar"><i id="rawbar"></i></div>
+<div class="row"><span>Kondisi</span><span id="state">-</span></div>
+<div class="row"><span>Daya</span><span id="power">-</span></div>
+<div class="row"><span>Energi</span><span id="energy">-</span></div>
+<div class="row"><span>Mode</span><span id="mode">-</span></div>
+</div>
+<div class="card"><table><thead><tr><th>Waktu (s)</th><th>Daya (mW)</th><th>Air</th></tr></thead>
+<tbody id="rows"><tr><td colspan="3">Memuat&hellip;</td></tr></tbody></table></div>
+<a href="/">Kembali ke dashboard</a>
+<script>
+ const $ = (id) => document.getElementById(id);
+ function row(t, mw, wet) {
+  const tr = document.createElement('tr');
+  for (const v of [t, mw.toFixed(0), wet ? 'tinggi' : 'normal']) {
+   const td = document.createElement('td');
+   td.textContent = v;
+   tr.appendChild(td);
+  }
+  return tr;
+ }
+ function draw(s, h) {
+  $('raw').textContent = s.sensor_raw + ' / ' + s.sensor_on + '-' + s.sensor_off;
+  const pct = Math.max(0, Math.min(100, 100 * s.sensor_raw / Math.max(1, s.sensor_on)));
+  $('rawbar').style.width = pct + '%';
+  $('rawbar').className = s.alarm ? 'hot' : '';
+  $('state').textContent = s.alarm ? 'AIR TINGGI!' : 'AMAN';
+  $('power').textContent = s.p_mw.toFixed(0) + ' mW';
+  $('energy').textContent = s.e_wh.toFixed(4) + ' Wh';
+  $('mode').textContent = s.mode;
+  const body = $('rows');
+  body.textContent = '';
+  if (!h.length) { body.appendChild(row('-', 0, false)); return; }
+  for (const x of h) body.appendChild(row(x.t, x.mw, x.wet));
+ }
+ function load() {
+  Promise.all([fetch('/api/status').then((r) => r.json()),
+               fetch('/api/history').then((r) => r.json())])
+   .then((v) => draw(v[0], v[1])).catch(() => {});
+ }
+ load(); setInterval(load, 2000);
+</script></body></html>)slx";
+
 enum NetState { NET_CONNECTING, NET_STA, NET_AP };
 enum BootPhase { BOOT_WIFI, BOOT_I2C, BOOT_READY };
 
@@ -189,6 +266,35 @@ static const char *bootKey() {
   if (bootPhase == BOOT_READY) return "ready";
   if (bootPhase == BOOT_I2C) return "i2c";
   return "wifi";
+}
+
+// mDNS perlu didaftarkan ulang setiap perpindahan AP/STA supaya nama tetap
+// terlihat dari komputer setelah jaringan berubah.
+static void registerMdns() {
+  MDNS.end();
+  if (MDNS.begin("floodalert")) Serial.println("mDNS: floodalert.local");
+}
+
+static void otaSetup() {
+#if defined(FLOODALERT_OTA_PASS)
+  if (OTA_PASS_LEN < 8u) {
+    Serial.println("OTA tidak aktif: sandi kurang dari 8 karakter");
+    return;
+  }
+  ArduinoOTA.setHostname("floodalert");
+  ArduinoOTA.setPassword(FLOODALERT_OTA_PASS);
+  ArduinoOTA.begin();
+  otaEnabled = true;
+  Serial.println("OTA aktif: floodalert.local:8266");
+#else
+  Serial.println("OTA tidak dikompilasi (FLOODALERT_OTA_PASS tidak didefinisikan)");
+#endif
+}
+
+static void otaHandle() {
+#if defined(FLOODALERT_OTA_PASS)
+  if (otaEnabled) ArduinoOTA.handle();
+#endif
 }
 
 // Alarm menyala saat basah (atau mode uji), bertahan delayS setelah kering.
@@ -280,11 +386,64 @@ static void buildStatusJson(char *buf, size_t size) {
       onOff(mqttEnabled), histCount);
 }
 
+// MQTT memakai 22 kunci yang sama plus empat alias yang dibutuhkan entitas
+// discovery. HTTP /api/status tetap 22 kunci persis seperti kontrak.
+static void buildMqttStatusJson(char *buf, size_t size) {
+  buildStatusJson(buf, size);
+  const size_t len = strlen(buf);
+  if (len == 0 || len >= size || buf[len - 1] != '}') return;
+  snprintf(buf + len - 1, size - len + 1,
+           ",\"led_red\":%s,\"led_green\":%s,\"power_mw\":%.1f,"
+           "\"energy_wh\":%.6f}",
+           onOff(redOn), onOff(greenOn), milliWatt, energyWh);
+}
+
 static void handleStatus() {
   static char body[STATUS_BUF];
   buildStatusJson(body, sizeof(body));
   sendHeaders();
   server.send(200, "application/json", body);
+}
+
+static void handleHistory() {
+  static char body[4096];
+  size_t pos = faAppendf(body, sizeof(body), 0, "[");
+  for (int i = 0; i < histCount; ++i) {
+    const int idx = (histCount < HIST_LEN) ? i : (histHead + i) % HIST_LEN;
+    char row[96];
+    const int n = snprintf(row, sizeof(row), "%s{\"t\":%lu,\"mw\":%.1f,\"wet\":%s}",
+                           i ? "," : "", hist[idx].t_s, hist[idx].mw,
+                           onOff(hist[idx].wet));
+    if (n <= 0 || (size_t)n >= sizeof(row)) break;
+    const size_t next = faAppendf(body, sizeof(body), pos, "%s", row);
+    if (next == 0) break;
+    pos = next;
+  }
+  if (pos != 0) faAppendf(body, sizeof(body), pos, "]");
+  sendHeaders();
+  server.send(200, "application/json", body);
+}
+
+static void handleExport() {
+  static char body[4096];
+  size_t pos = faAppendf(body, sizeof(body), 0, "t_s,mw,wet\n");
+  for (int i = 0; i < histCount; ++i) {
+    const int idx = (histCount < HIST_LEN) ? i : (histHead + i) % HIST_LEN;
+    char row[80];
+    const int n = snprintf(row, sizeof(row), "%lu,%.1f,%s\n",
+                           hist[idx].t_s, hist[idx].mw, onOff(hist[idx].wet));
+    if (n <= 0 || (size_t)n >= sizeof(row)) break;
+    const size_t next = faAppendf(body, sizeof(body), pos, "%s", row);
+    if (next == 0) break;
+    pos = next;
+  }
+  sendHeaders();
+  server.send(200, "text/csv; charset=utf-8", body);
+}
+
+static void handleChart() {
+  sendHeaders();
+  server.send_P(200, "text/html; charset=utf-8", CHART_HTML);
 }
 
 static void handleConfigReadback() {
@@ -367,7 +526,7 @@ static void startAccessPoint() {
   WiFi.mode(WIFI_AP);
   WiFi.softAP(apSsid, apPass);
   netState = NET_AP;
-  MDNS.begin("floodalert");
+  registerMdns();
   Serial.print("AP: "); Serial.print(apSsid);
   Serial.print(" sandi: "); Serial.println(apPass);
   Serial.println("URL: http://192.168.4.1 atau http://floodalert.local");
@@ -422,6 +581,9 @@ static void samplePower(unsigned long dtMs) {
   histHead = (histHead + 1) % HIST_LEN;
   if (histCount < HIST_LEN) ++histCount;
 }
+
+// mqtt.h dipakai di sini, setelah semua global dan formatter status tersedia.
+#include "mqtt.h"
 
 static void refreshLcd() {
   if (!lcdOk || !lcd) return;
@@ -508,10 +670,20 @@ void setup() {
     Serial.println("INA219 tidak terdeteksi; berjalan tanpa pengukuran daya");
   }
 
+#if defined(FLOODALERT_ENABLE_MQTT) && defined(FLOODALERT_BROKER)
+  mqttEnabled = strlen(FLOODALERT_BROKER) > 0 &&
+                strcmp(FLOODALERT_BROKER, FA_BROKER_PLACEHOLDER) != 0;
+  mqttInit(nodeId);
+#endif
+  otaSetup();
+
   server.on("/", handleRoot);
   server.on("/api/status", handleStatus);
   server.on("/api/config", handleConfig);
   server.on("/api/override", handleOverride);
+  server.on("/api/history", handleHistory);
+  server.on("/api/export", handleExport);
+  server.on("/chart", handleChart);
   server.begin();
   bootPhase = BOOT_READY;
   lastSensorMs = millis();
@@ -524,11 +696,13 @@ void setup() {
 void loop() {
   const unsigned long now = millis();
   server.handleClient();
+  otaHandle();
+  mqttLoop();
 
   if (netState == NET_CONNECTING) {
     if (WiFi.status() == WL_CONNECTED) {
       netState = NET_STA;
-      MDNS.begin("floodalert");
+      registerMdns();
       Serial.print("IP: "); Serial.println(WiFi.localIP());
     } else if (now >= netDeadlineMs) {
       startAccessPoint();
