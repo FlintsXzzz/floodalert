@@ -54,7 +54,9 @@ test('batas PROGMEM dan urutan literal terjaga', () => {
 });
 
 test('loop() tidak memakai delay()', () => {
-  const loop = ino.slice(ino.indexOf('void loop()'));
+  const at = ino.indexOf('void loop()');
+  assert.ok(at >= 0, 'loop() tidak ditemukan');
+  const loop = ino.slice(at);
   assert.doesNotMatch(loop, /\bdelay\s*\(/);
 });
 

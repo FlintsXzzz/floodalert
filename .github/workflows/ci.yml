@@ -19,7 +19,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: build-floodalert: periksa struktur proposal
+      - name: 'build-floodalert: periksa struktur proposal'
         shell: bash
         run: |
           set -euo pipefail
