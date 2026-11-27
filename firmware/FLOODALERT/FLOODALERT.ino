@@ -272,7 +272,13 @@ static const char *bootKey() {
 // terlihat dari komputer setelah jaringan berubah.
 static void registerMdns() {
   MDNS.end();
-  if (MDNS.begin("floodalert")) Serial.println("mDNS: floodalert.local");
+  if (MDNS.begin("floodalert")) {
+#if defined(FLOODALERT_OTA_PASS)
+    // MDNS.end() menghapus layanan _arduinoota yang didaftarkan ArduinoOTA.begin().
+    if (otaEnabled) MDNS.enableArduino(8266, true);
+#endif
+    Serial.println("mDNS: floodalert.local");
+  }
 }
 
 static void otaSetup() {
@@ -281,6 +287,7 @@ static void otaSetup() {
     Serial.println("OTA tidak aktif: sandi kurang dari 8 karakter");
     return;
   }
+  ArduinoOTA.setPort(8266);  // bawaan core adalah 3232; kontrak memakai 8266
   ArduinoOTA.setHostname("floodalert");
   ArduinoOTA.setPassword(FLOODALERT_OTA_PASS);
   ArduinoOTA.begin();
@@ -388,6 +395,7 @@ static void buildStatusJson(char *buf, size_t size) {
 
 // MQTT memakai 22 kunci yang sama plus empat alias yang dibutuhkan entitas
 // discovery. HTTP /api/status tetap 22 kunci persis seperti kontrak.
+#if defined(FLOODALERT_ENABLE_MQTT)
 static void buildMqttStatusJson(char *buf, size_t size) {
   buildStatusJson(buf, size);
   const size_t len = strlen(buf);
@@ -397,6 +405,7 @@ static void buildMqttStatusJson(char *buf, size_t size) {
            "\"energy_wh\":%.6f}",
            onOff(redOn), onOff(greenOn), milliWatt, energyWh);
 }
+#endif  // FLOODALERT_ENABLE_MQTT
 
 static void handleStatus() {
   static char body[STATUS_BUF];
