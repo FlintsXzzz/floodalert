@@ -36,7 +36,9 @@ dirancang untuk **trusted LAN** dan bukan untuk internet publik.
 - OTA bersifat opt-in: hanya aktif bila `FLOODALERT_OTA_PASS` berisi minimal
   8 karakter, listen di `floodalert.local:8266`. Kata sandi OTA **tidak**
   boleh memakai token dashboard; keduanya memberikan hak yang berbeda dan
-  token MAC mudah ditebak di LAN.
+  token MAC mudah ditebak di LAN. Env `esp32dev-ota` dan `esp32dev-mqtt-ota`
+  hanya untuk verifikasi CI dengan kata sandi contoh yang publik — jangan
+  flash ke perangkat nyata; pakai `FLOODALERT_OTA_PASS` privat.
 - MQTT juga opt-in (`FLOODALERT_ENABLE_MQTT`). Broker bawaan secara sengaja
   memakai alamat TEST-NET-1 `192.0.2.10` untuk pemeriksaan kompilasi; ganti
   dengan broker nyata dan kredensial yang dikelola kelompok sebelum dipakai.

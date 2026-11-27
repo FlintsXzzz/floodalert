@@ -40,7 +40,9 @@ pio test -d tests/native -e native
 node --test tests/repo/*.test.js
 ```
 
-Jalankan env PlatformIO **berurutan** untuk menghindari race build directory pada mount WSL. Versi terkunci: Arduino CLI 1.6.0, core ESP32 3.3.12, PlatformIO 6.2.0. `sketch.yaml` memakai profil bernama `floodalert` tanpa `default_profile`, sehingga perintah `--fqbn` di atas tetap berfungsi.
+Jalankan env PlatformIO **berurutan** untuk menghindari race build directory pada mount WSL. Versi terkunci: Arduino CLI 1.6.0, core ESP32 3.3.12, PlatformIO 6.2.0. `sketch.yaml` memakai profil bernama `floodalert` tanpa `default_profile`, sehingga perintah `--fqbn` di atas tetap berfungsi. Lima library yang dipakai sketch dipasang eksplisit di CI (`Adafruit GFX Library` 1.13.0, `Adafruit BusIO` 1.17.4, `Adafruit INA219` 1.2.3, `LiquidCrystal I2C` 1.1.2, `PubSubClient` 2.8); PlatformIO memakai `LiquidCrystal_I2C` 1.1.4.
+
+Env `esp32dev-ota` dan `esp32dev-mqtt-ota` **hanya untuk verifikasi CI** dan memakai kata sandi OTA contoh yang publik. Jangan flash keduanya ke perangkat nyata; build firmware sendiri dengan `FLOODALERT_OTA_PASS` privat.
 
 Hasil verifikasi 2026-11-27: guard proposal lolos; arduino-cli 1.009.692 B flash (77%) / 61.400 B RAM (18%); PIO `esp32dev` 996.992 B (76,1%) / 61.384 B, `esp32dev-mqtt` 1.001.432 B (76,4%) / 63.248 B, `esp32dev-ota` 1.017.631 B (77,6%) / 63.880 B, `esp32dev-mqtt-ota` 1.022.007 B (78,0%) / 65.744 B; tes native 11/11 dan repo 22/22.
 
