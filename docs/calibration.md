@@ -22,7 +22,7 @@ setiap pembacaan di proposal Lampiran 1–3 sebelum menentukan ambang akhir.
    `SENSOR_OFF` lebih rendah dengan selisih 10–20% dari `SENSOR_ON` agar status
    tidak berkedip di sekitar batas.
 4. Isi nilai hasil kalibrasi ke konfigurasi firmware dan verifikasi ulang lima
-   sikap naik-turun. Hanya ada satu tingkat peringatan: aman atau bahaya.
+   kali naik-turun. Hanya ada satu tingkat peringatan: aman atau bahaya.
 5. Jika sensor terbaca terbalik (logika modul berbeda), aktifkan
    `FLOODALERT_SENSOR_INVERT` saat kompilasi dan ulangi langkah 2–4.
 
@@ -33,9 +33,10 @@ setiap pembacaan di proposal Lampiran 1–3 sebelum menentukan ambang akhir.
 2. Kalibrasi memakai shunt 0,1 Ω dan rentang 32 V/2 A.
 3. Uji nol: tanpa beban, arus yang dilaporkan harus mendekati 0 mA. Uji beban
    tahap: bandingkan tegangan dan arus INA219 dengan multimeter; catat selisih.
-   Jika modul tidak terdeteksi, firmware tetap berjalan dengan pembacaan
-   multimeter dan melaporkan hal tersebut di `/api/status`.
-4. Catat daya `P = V × I` dan energi `E = Σ P·Δt/3600` (Wh). Kabel USB
+   Jika modul tidak terdeteksi, firmware tetap berjalan dengan daya terbaca nol
+   dan pesan di Serial; catat pembacaan multimeter manual di Lampiran 3.
+4. Catat daya `P = V × I` dengan V dalam volt dan I dalam ampere, serta energi
+   `E = Σ P·Δt/3600` (Wh) dengan Δt dalam jam. Kabel USB
    pemrograman harus diputus agar hanya satu sumber 5 V yang aktif.
 5. Bandingkan energi pada kondisi normal dengan kondisi alarm yang dinyalakan
    terus sebagai baseline penghematan relatif.

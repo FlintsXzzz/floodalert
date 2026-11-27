@@ -321,7 +321,7 @@ Rancangan sistem terdiri atas tiga bagian utama: bagian masukan (sensor dan air)
 
 Indikator bersifat eksklusif: hanya satu warna LED yang menyala pada satu waktu. Buzzer hanya aktif bersama LED merah. LCD menampilkan `STATUS: AMAN` pada kondisi normal dan `AIR TINGGI!` pada kondisi bahaya. Posisi sensor ditandai pada dinding wadah menggunakan penggaris dan spidol sesuai tinggi batas yang dipilih.
 
-INA219 dipasang secara high-side pada jalur 5 V sebelum cabang ke ESP32, sensor, LED, dan buzzer. Modul ini berbagi bus I²C dengan LCD (GPIO21/22) sehingga alamatnya tidak boleh bentrok dengan alamat LCD. INA219 mencatat tegangan, arus, daya, dan energi; bila modul tidak terdeteksi, sistem tetap berjalan dan pengukuran memakai multimeter seperti prosedur Subbab 3.7-F.
+INA219 dipasang secara high-side pada jalur 5 V sebelum cabang ke ESP32, sensor, LED, dan buzzer. Modul ini berbagi bus I²C dengan LCD (GPIO21/22) sehingga alamatnya tidak boleh bentrok dengan alamat LCD. INA219 mencatat tegangan, arus, daya, dan energi; bila modul tidak terdeteksi, sistem tetap berjalan dengan daya terbaca nol dan pesan di Serial, sedangkan pembacaan multimeter dicatat manual di Lampiran 3 seperti prosedur Subbab 3.7-F.
 
 ## **3.4 Tabel Koneksi Pin dan Ketentuan Rangkaian**
 
@@ -409,7 +409,7 @@ Mengulang percobaan naik-turun minimal lima kali dan mencatat apakah sistem kemb
 
 ### **F. Uji besaran listrik**
 
-Mengukur tegangan sumber, tegangan pada LED, dan arus rangkaian pada kondisi normal dan bahaya. INA219 mencatat tegangan dan arus pada jalur 5 V setiap detik serta menghitung \(P = V \times I\) dan energi \(E = \sum P\,\Delta t / 3600\) dalam Wh; multimeter dipakai sebagai pembanding dan fallback bila modul tidak terdeteksi. Kabel USB pemrograman diputus selama pengukuran supaya hanya satu sumber 5 V yang aktif. Energi sistem dibandingkan dengan kondisi alarm yang dinyalakan terus untuk memperkirakan penghematan relatif; hasil dicatat pada Lampiran 3 beserta rata-rata dan simpangan baku.
+Mengukur tegangan sumber, tegangan pada LED, dan arus rangkaian pada kondisi normal dan bahaya. INA219 mencatat tegangan dan arus pada jalur 5 V setiap detik serta menghitung \(P = V \times I\) dengan \(V\) dalam volt dan \(I\) dalam ampere, serta energi \(E = \sum P\,\Delta t / 3600\) dalam Wh dengan \(\Delta t\) dalam jam; multimeter dipakai sebagai pembanding dan dibaca manual bila modul tidak terdeteksi. Kabel USB pemrograman diputus selama pengukuran supaya hanya satu sumber 5 V yang aktif. Energi sistem dibandingkan dengan kondisi alarm yang dinyalakan terus untuk memperkirakan penghematan relatif; hasil dicatat pada Lampiran 3 beserta rata-rata dan simpangan baku.
 
 ### **G. Uji fisik dan kerapian**
 
@@ -582,7 +582,7 @@ Nilai ambang turun: `SENSOR_OFF = `[Isi]`
 | 2 | Bahaya (LED merah + buzzer) | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
 | 3 | Buzzer aktif saja | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] | \[Isi\] |
 
-Catatan: kolom INA219 diisi dari pembacaan modul pada jalur 5 V; kolom multimeter tetap dipakai sebagai pembanding. Daya dihitung \(P = V \times I\) dan energi \(\sum P\,\Delta t/3600\) dalam Wh. Seluruh angka harus berasal dari pengukuran nyata.
+Catatan: kolom INA219 diisi dari pembacaan modul pada jalur 5 V; kolom multimeter tetap dipakai sebagai pembanding. Daya dihitung \(P = V \times I\) dengan \(V\) dalam volt dan \(I\) dalam ampere; energi \(\sum P\,\Delta t/3600\) dalam Wh dengan \(\Delta t\) dalam jam. Seluruh angka harus berasal dari pengukuran nyata.
 
 ## **Lampiran 4. Dokumentasi**
 

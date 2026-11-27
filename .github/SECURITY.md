@@ -28,13 +28,14 @@ dirancang untuk **trusted LAN** dan bukan untuk internet publik.
   `floodalert_auth` (HttpOnly, SameSite=Strict). Token MAC dapat dihitung oleh
   siapa pun di LAN; gunakan token buatan bila jaringan tidak benar-benar
   terpercaya.
-- `/api/status` dan `/chart` dapat dibaca publik. `/api/override` dan tulis
-  `/api/config` memerlukan cookie yang valid dan dibatasi satu aksi per 300 ms;
+- `/api/status` dan `/chart` dapat dibaca publik. `/api/override`, baca
+  `/api/config`, dan tulis `/api/config` memerlukan cookie yang valid;
+  penulisan dibatasi satu aksi per 300 ms.
   validasi argumen dilakukan sebelum pembatasan agar masukan buruk tidak
   memakai slot.
 - OTA bersifat opt-in: hanya aktif bila `FLOODALERT_OTA_PASS` berisi minimal
   8 karakter, listen di `floodalert.local:8266`. Kata sandi OTA **tidak**
-  boleh memakai token dashboard; keduanya memperbarui hak yang berbeda dan
+  boleh memakai token dashboard; keduanya memberikan hak yang berbeda dan
   token MAC mudah ditebak di LAN.
 - MQTT juga opt-in (`FLOODALERT_ENABLE_MQTT`). Broker bawaan secara sengaja
   memakai alamat TEST-NET-1 `192.0.2.10` untuk pemeriksaan kompilasi; ganti

@@ -22,7 +22,7 @@ FLOODALERT adalah alat peraga peringatan ketinggian air berbasis sensor kondukti
 ## Perangkat keras
 
 - ESP32 DevKit: GPIO34 = sinyal sensor (ADC1, input-only, maks 3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = I²C LCD dan INA219.
-- INA219 CJMCU-219 high-side pada jalur 5 V, shunt 0,1 Ω, kalibrasi 32 V/2 A, alamat 0x40. Mengukur V/I/P dan mengintegrasikan energi Wh; multimeter dipakai sebagai pembanding dan fallback.
+- INA219 CJMCU-219 high-side pada jalur 5 V, shunt 0,1 Ω, kalibrasi 32 V/2 A, alamat 0x40. Mengukur V/I/P dan mengintegrasikan energi Wh; bila modul absen, daya terbaca nol dengan pesan di Serial dan pembacaan multimeter dicatat manual.
 - Buzzer modul 3 kaki 3,3 V langsung; jika arus melebihi kemampuan pin, pakai transistor NPN + resistor basis dan dioda flyback untuk beban induktif.
 - LCD wajib diverifikasi dulu: I²C (alamat umum 0x27/0x3F) atau paralel 16 pin. Pull-up 5 V pada SDA/SCL harus diturunkan ke ≤3,6 V sebelum disambung ke ESP32.
 - Satu sumber 5 V teratur saja. Jangan menggabungkan dua keluaran konverter, jangan memberi 5 V ke pin 3V3. Saat mengukur, kabel USB pemrograman diputus.
@@ -52,9 +52,9 @@ Perangkat tersedia di `http://floodalert.local` (mDNS, fallback AP `FLOODALERT-X
 | -------- | ----- | ------ |
 | `GET /` | Publik | Dashboard status dan kontrol mode |
 | `GET /api/status` | Publik | 22 kunci status sensor, alarm, INA219, WiFi, mode |
-| `GET /api/config` | Baca publik, tulis bertoken | Delay 5–200 s dan frekuensi PWM |
-| `GET /api/override?mode=auto\|on\|off` | Bertoken | Mode AUTO / aktif / nonaktif |
-| `GET /api/history` | Publik | Riwayat 60 sampel `t_s,mw,wet` |
+| `GET /api/config` | Baca bertoken, tulis bertoken | Delay 5–200 s, `sensor_on`/`sensor_off`, mode |
+| `GET /api/override?mode=auto\|silent\|test` | Bertoken | Mode AUTO / senyap / uji |
+| `GET /api/history` | Publik | Riwayat 60 sampel JSON (`t,mw,wet`) |
 | `GET /api/export` | Publik | Riwayat CSV |
 | `GET /chart` | Publik | Grafik dan kontrol konfigurasi |
 

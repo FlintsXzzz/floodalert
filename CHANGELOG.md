@@ -8,9 +8,9 @@ dan proyek memakai [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [0.2.0] - 2026-11-27
 
-Parity penuh: proposal, firmware, tes, CI, enclosure, dan dokumentasi kini
+Keselarasan penuh: proposal, firmware, tes, CI, enclosure, dan dokumentasi kini
 sejalan. Semua angka di bawah berasal dari perintah verifikasi yang dijalankan
-pada 2026-11-27; kompilasi lolos bukan bukti fisik (lihat hardware gate).
+pada 2026-11-27; kompilasi lolos bukan bukti fisik (lihat gate perangkat keras).
 
 ### Added
 
