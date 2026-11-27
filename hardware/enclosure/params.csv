@@ -1,0 +1,27 @@
+parameter,nilai_nominal,nilai_terukur,catatan
+wall,2.4,,ketebalan dinding hasil cetak
+case_x,100,,panjang kotak elektronik
+case_y,70,,lebar kotak elektronik
+case_z,35,,tinggi badan tanpa tutup
+lid_t,2.4,,ketebalan tutup
+clearance,0.35,,toleransi lubang; naikkan bila cetak ketat
+box_x,80,,panjang wadah air transparan
+box_y,50,,lebar wadah air transparan
+box_z,30,,tinggi wadah air transparan
+box_wall,2.0,,ketebalan dinding wadah
+lcd_w,72,,ukur badan LCD 16x2 yang dipakai
+lcd_h,27,,tinggi badan LCD 16x2
+lcd_depth,12,,kedalaman modul LCD dari papan
+led_d,5.5,,diameter lubang LED 5 mm
+buzzer_d,12.2,,diameter modul buzzer
+gland_d,8.0,,diameter kabel sensor air + kelenjar
+usb_w,12.5,,lebar kolong USB ESP32
+usb_h,6.5,,tinggi kolong USB ESP32
+dc_d,6.5,,diameter jack DC
+stand_d,7.0,,diameter penyangga papan
+stand_h,8.0,,tinggi penyangga dari dasar
+stand_inset,7.0,,jarak penyangga dari tepi
+vent_w,2.0,,lebar slot ventilasi
+vent_l,16.0,,panjang slot ventilasi
+vent_count,5,,jumlah slot per baris
+vent_gap,5.0,,jarak antar slot
