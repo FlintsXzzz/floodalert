@@ -25,7 +25,6 @@
 // Shared MQTT topic suffixes: single source of truth so the discovery config
 // and the topic generators cannot drift apart.
 #define FA_MQTT_TOPIC_STATE_SUFFIX "/state"
-#define FA_MQTT_TOPIC_AVAILABILITY_SUFFIX "/availability"
 #define FA_MQTT_TOPIC_LWT_SUFFIX "/will"
 
 // Mode encoding shared by the pure helpers and the persisted sketch config.
@@ -297,7 +296,7 @@ static inline size_t faBuildDiscoveryConfig(const FaMqttEntity *entity, const ch
       "\"json_attributes_topic\":\"%s/%s%s\"",
       entity->name, prefix, node, entity->id,
       prefix, node, FA_MQTT_TOPIC_STATE_SUFFIX,
-      prefix, node, FA_MQTT_TOPIC_AVAILABILITY_SUFFIX,
+      prefix, node, FA_MQTT_TOPIC_LWT_SUFFIX,
       prefix, node, FA_MQTT_TOPIC_STATE_SUFFIX);
   if (n == 0) return 0;
   pos = n;

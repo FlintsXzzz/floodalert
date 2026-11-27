@@ -142,6 +142,10 @@ void test_fa_mqtt_contract(void) {
   char stateTopic[128];
   TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_TELE, "ab12cd", "ab12cd", stateTopic, sizeof(stateTopic)));
   TEST_ASSERT_NOT_NULL(strstr(cfg, stateTopic));
+  char lwtTopic[128];
+  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_LWT, "ab12cd", "ab12cd", lwtTopic, sizeof(lwtTopic)));
+  TEST_ASSERT_EQUAL_STRING("floodalert/ab12cd/will", lwtTopic);
+  TEST_ASSERT_NOT_NULL(strstr(cfg, lwtTopic));
 }
 
 int main() {
