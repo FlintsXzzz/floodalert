@@ -1,0 +1,32 @@
+name: Laporan masalah
+description: Laporkan kesalahan pada proposal, tabel, atau struktur dokumen.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih telah membantu menjaga proposal tetap konsisten.
+        Untuk masalah keamanan, gunakan pelaporan privat — lihat `.github/SECURITY.md`.
+  - type: input
+    id: bagian
+    attributes:
+      label: Bagian yang bermasalah
+      description: Misalnya BAB III tabel 3.4 atau Lampiran 2.
+      placeholder: "BAB III — Tabel Koneksi Pin"
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Apa yang salah?
+      description: Jelaskan ketidaksesuaian dengan juknis atau data pengukuran.
+    validations:
+      required: true
+  - type: textarea
+    id: usulan
+    attributes:
+      label: Usulan perbaikan
+      description: Tulis kalimat atau nilai pengganti bila sudah diketahui.
+    validations:
+      required: false

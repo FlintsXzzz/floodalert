@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Repositori ini hanya memiliki workflow GitHub Actions sebagai dependensi.
+  # Tidak ada manifest paket lain yang dikenali Dependabot.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

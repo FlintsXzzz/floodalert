@@ -1,0 +1,32 @@
+name: Usulan perubahan proposal
+description: Usulkan penambahan atau perubahan konten proposal.
+title: "[Proposal]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Lingkup repositori ini adalah proposal, bukan firmware atau enclosure.
+        Nyatakan dengan jelas apakah usulan Anda mengubah keputusan desain yang
+        sudah mengikat (lihat `AGENTS.md`).
+  - type: textarea
+    id: usulan
+    attributes:
+      label: Usulan
+      description: Apa yang ingin ditambahkan atau diubah?
+    validations:
+      required: true
+  - type: textarea
+    id: alasan
+    attributes:
+      label: Alasan
+      description: Mengapa perubahan ini penting untuk ujian praktik?
+    validations:
+      required: true
+  - type: checkboxes
+    id: lingkup
+    attributes:
+      label: Pemeriksaan lingkup
+      options:
+        - label: Perubahan ini tidak menambah firmware, IoT, atau level peringatan baru.
+          required: true

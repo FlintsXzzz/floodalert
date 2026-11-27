@@ -1,0 +1,58 @@
+name: proposal-guard
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  proposal-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Periksa struktur proposal
+        shell: bash
+        run: |
+          set -euo pipefail
+          f=proposal_FLOODALERT_Kelompok_2.md
+
+          test -s "$f" || { echo "Proposal tidak ditemukan"; exit 1; }
+
+          for bab in I II III IV V; do
+            grep -q "^\*\*BAB $bab " "$f" || {
+              echo "BAB $bab tidak ditemukan"; exit 1;
+            }
+          done
+
+          grep -qF '[TEMPAT LOGO RESMI SEKOLAH]' "$f" || {
+            echo "Placeholder logo sekolah hilang"; exit 1;
+          }
+          grep -qF '[Isi]' "$f" || {
+            echo "Placeholder [Isi] hilang"; exit 1;
+          }
+
+          grep -qF 'Rp168.000' "$f" || {
+            echo "Subtotal elektronik tidak sesuai"; exit 1;
+          }
+          grep -qF 'Rp203.000' "$f" || {
+            echo "Total estimasi tidak sesuai"; exit 1;
+          }
+
+          if grep -q '†L' "$f"; then
+            echo "Marker sitasi mentah masih tertinggal"; exit 1;
+          fi
+          if grep -qP '[\x{4e00}-\x{9fff}\x{3040}-\x{30ff}]' "$f"; then
+            echo "Ada karakter non-Indonesia yang tidak sengaja"; exit 1;
+          fi
+          awk 'length($0) > 10000 { exit 1 }' "$f" || {
+            echo "Ada baris sangat panjang (kemungkinan base64)"; exit 1;
+          }
+
+          echo "Pemeriksaan proposal lulus"
