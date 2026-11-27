@@ -1,0 +1,554 @@
+// FLOODALERT - alat peraga peringatan ketinggian air (ESP32 DevKit).
+// Satu tingkat peringatan: basah/kering. Ambang contoh HARUS dikalibrasi.
+//
+// Peta pin: GPIO34 = sensor air (ADC1, input-only, maks 3,3 V),
+// GPIO26 = LED merah via 220 ohm, GPIO27 = LED hijau via 220 ohm,
+// GPIO25 = buzzer (polaritas aktif harus diverifikasi), GPIO21/22 = I2C LCD.
+// Gunakan satu sumber 5 V teratur; USB, 5 V dan 3V3 tidak boleh bersamaan.
+
+#include <Arduino.h>
+#include <Wire.h>
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Adafruit_INA219.h>
+#include <LiquidCrystal_I2C.h>
+#include <Preferences.h>
+#include "logic.h"
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+
+#ifndef FLOODALERT_SSID
+#define FLOODALERT_SSID ""
+#endif
+#ifndef FLOODALERT_PASS
+#define FLOODALERT_PASS ""
+#endif
+#ifndef FLOODALERT_SENSOR_INVERT
+#define FLOODALERT_SENSOR_INVERT false
+#endif
+
+static const int PIN_SENSOR = 34;
+static const int PIN_LED_RED = 26;
+static const int PIN_LED_GREEN = 27;
+static const int PIN_BUZZER = 25;
+static const int PIN_SDA = 21;
+static const int PIN_SCL = 22;
+
+static const uint8_t LCD_ADDR_PRIMARY = 0x27;
+static const uint8_t LCD_ADDR_ALT = 0x3F;
+static const uint8_t INA_ADDR = 0x40;
+
+static const unsigned long SENSOR_SAMPLE_MS = 500UL;
+static const unsigned long POWER_SAMPLE_MS = 1000UL;
+static const unsigned long LCD_REFRESH_MS = 1000UL;
+static const unsigned long SAVE_MS = 60000UL;
+static const unsigned long STA_TIMEOUT_MS = 20000UL;
+static const unsigned long ACTION_GATE_MS = 300UL;
+static const int HIST_LEN = 60;
+
+// Contoh nilai, BUKAN hasil pengukuran. Kalibrasi dan simpan ke NVS.
+static const int SENSOR_ON_EXAMPLE = 1600;
+static const int SENSOR_OFF_EXAMPLE = 1360;  // selisih 15% dari SENSOR_ON
+static const int DELAY_DEFAULT_S = 30;
+
+static const char COOKIE_NAME[] = "floodalert_auth";
+static const size_t STATUS_BUF = 1200;
+
+// Hash halaman pertama: CI mengukur raw literal pertama sebagai INDEX_HTML.
+// Semua baris `function` di JS sengaja diindentasi satu spasi supaya ino2cpp
+// PlatformIO tidak mengira itu prototipe C++.
+static const char INDEX_HTML[] PROGMEM = R"slx(<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLOODALERT</title>
+<style>
+:root{color-scheme:dark;background:#0c1015;color:#e8edf2;font:15px system-ui,sans-serif}
+body{max-width:560px;margin:40px auto;padding:0 18px}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{color:#93a1af;margin:0 0 24px;font-size:13px}
+.card{background:#161d25;border:1px solid #26313d;border-radius:14px;padding:20px}
+.state{font-size:30px;font-weight:650;letter-spacing:-.5px}
+.state.on{color:#ff6b6b}.state.off{color:#63d297}
+.row{display:flex;justify-content:space-between;border-top:1px solid #26313d;padding:9px 0;font-size:13px}
+.row span:last-child{color:#9fb0c0}
+nav{display:flex;gap:8px;margin-top:18px}
+button{flex:1;background:#1d2833;color:#dce6ef;border:1px solid #2d3b49;border-radius:9px;padding:11px;cursor:pointer;font:inherit}
+button[aria-pressed=true]{background:#2d6cdf;border-color:#2d6cdf;color:#fff}
+footer{color:#71808f;font-size:12px;margin-top:18px}
+</style></head><body>
+<h1>FLOODALERT</h1><p class="sub">Peringatan ketinggian air &middot; satu tingkat</p>
+<div class="card">
+<div id="state" class="state off">Memuat&hellip;</div>
+<div class="row"><span>Sensor</span><span id="raw">-</span></div>
+<div class="row"><span>Tegangan</span><span id="volts">-</span></div>
+<div class="row"><span>LED / buzzer</span><span id="out">-</span></div>
+<div class="row"><span>Daya / energi</span><span id="energy">-</span></div>
+<div class="row"><span>LCD / INA219</span><span id="devices">-</span></div>
+<div class="row"><span>Mode</span><span id="mode">-</span></div>
+<nav>
+<button id="m-auto" onclick="act('auto')">Otomatis</button>
+<button id="m-silent" onclick="act('silent')">Senyap</button>
+<button id="m-test" onclick="act('test')">Uji</button>
+</nav></div>
+<footer>Data diukur dari INA219 bila terpasang. Enroll token: /?t=&lt;token&gt;</footer>
+<script>
+ const $ = (id) => document.getElementById(id);
+ function paint(s) {
+  const on = !!s.alarm;
+  $('state').textContent = on ? 'AIR TINGGI!' : 'AMAN';
+  $('state').className = 'state ' + (on ? 'on' : 'off');
+  $('raw').textContent = s.sensor_raw + ' / ' + s.sensor_on + '-' + s.sensor_off;
+  $('volts').textContent = Number(s.sensor_v).toFixed(2) + ' V';
+  $('out').textContent = (s.led ? 'merah' : 'hijau') + ' / ' + (s.buzzer ? 'bunyi' : 'senyap');
+  $('energy').textContent = s.p_mw.toFixed(0) + ' mW / ' + s.e_wh.toFixed(4) + ' Wh';
+  $('devices').textContent = (s.lcd ? 'ada' : 'tidak ada') + ' / ' + s.i2c_devices + ' perangkat';
+  $('mode').textContent = s.mode;
+  for (const m of ['auto','silent','test']) $('m-' + m).setAttribute('aria-pressed', String(s.mode === m));
+ }
+ function act(mode, retried) {
+  fetch('/api/override?mode=' + mode).then((r) => {
+   if (r.status === 429 && !retried) setTimeout(() => act(mode, true), 350);
+   return r.json();
+  }).then((j) => { if (j && j.mode) paint(j); }).catch(() => {});
+ }
+ function poll() { fetch('/api/status').then((r) => r.json()).then(paint).catch(() => {}); }
+ poll(); setInterval(poll, 1000);
+</script></body></html>)slx";
+
+enum NetState { NET_CONNECTING, NET_STA, NET_AP };
+enum BootPhase { BOOT_WIFI, BOOT_I2C, BOOT_READY };
+
+struct HistSample {
+  unsigned long t_s;
+  float mw;
+  bool wet;
+};
+
+static WebServer server(80);
+static Preferences prefs;
+static Adafruit_INA219 ina(INA_ADDR);
+static LiquidCrystal_I2C *lcd = nullptr;
+
+static NetState netState = NET_CONNECTING;
+static BootPhase bootPhase = BOOT_WIFI;
+static unsigned long netDeadlineMs = 0;
+static char nodeId[7] = {0};
+static char tokenValue[65] = {0};
+static char apSsid[32] = {0};
+static char apPass[16] = {0};
+
+static int sensorOn = SENSOR_ON_EXAMPLE;
+static int sensorOff = SENSOR_OFF_EXAMPLE;
+static int delayS = DELAY_DEFAULT_S;
+static int mode = FA_MODE_AUTO;
+
+static int raw = 0;
+static float volts = 0.0f;
+static bool wet = false;
+static bool alarmOn = false;
+static bool redOn = false;
+static bool greenOn = true;
+static bool buzzerOn = false;
+static unsigned long lastWetMs = 0;
+
+static bool lcdOk = false;
+static uint8_t lcdAddr = LCD_ADDR_PRIMARY;
+static bool inaOk = false;
+static float busV = 0.0f;
+static float milliAmp = 0.0f;
+static float milliWatt = 0.0f;
+static double energyWh = 0.0;
+static int i2cDevices = 0;
+static bool otaEnabled = false;
+static bool mqttEnabled = false;
+
+static int adcWindow[5] = {0, 0, 0, 0, 0};
+static int adcIndex = 0;
+static int adcCount = 0;
+static HistSample hist[HIST_LEN];
+static int histHead = 0;
+static int histCount = 0;
+
+static unsigned long lastSensorMs = 0;
+static unsigned long lastPowerMs = 0;
+static unsigned long lastLcdMs = 0;
+static unsigned long lastSaveMs = 0;
+static unsigned long lastActionMs = 0;
+
+static const char *onOff(bool value) { return value ? "true" : "false"; }
+static const char *netKey() {
+  if (netState == NET_STA) return "sta";
+  if (netState == NET_AP) return "ap";
+  return "connecting";
+}
+static const char *bootKey() {
+  if (bootPhase == BOOT_READY) return "ready";
+  if (bootPhase == BOOT_I2C) return "i2c";
+  return "wifi";
+}
+
+// Alarm menyala saat basah (atau mode uji), bertahan delayS setelah kering.
+// Mode senyap mematikan buzzer tetapi LED merah dan LCD tetap menunjukkan alarm.
+static void faBuzzerLevel(bool isWet, bool isAlarm, int faMode,
+                          bool &red, bool &green, bool &buzzer) {
+  (void)isWet;
+  red = isAlarm;
+  green = !isAlarm;
+  buzzer = isAlarm && faMode != FA_MODE_SILENT;
+}
+
+static void sendHeaders() {
+  server.sendHeader("Content-Security-Policy",
+                    "default-src 'none'; style-src 'unsafe-inline'; "
+                    "script-src 'unsafe-inline'; connect-src 'self'");
+  server.sendHeader("X-Content-Type-Options", "nosniff");
+  server.sendHeader("Cache-Control", "no-store");
+}
+
+static bool authorized() {
+  char cookie[65];
+  if (!faFindCookieValue(server.header("Cookie").c_str(), COOKIE_NAME,
+                         cookie, sizeof(cookie)) ||
+      !faValidCookieValue(cookie, sizeof(cookie) - 1) ||
+      !faTokenEquals(cookie, tokenValue)) {
+    sendHeaders();
+    server.send(401, "text/plain; charset=utf-8", "Token tidak valid");
+    return false;
+  }
+  return true;
+}
+
+// Gate dipasang SETELAH validasi argumen: input buruk tidak memakan slot.
+static bool actionAllowed() {
+  const unsigned long now = millis();
+  if (lastActionMs != 0 && now - lastActionMs < ACTION_GATE_MS) {
+    server.sendHeader("Retry-After", "1");
+    sendHeaders();
+    server.send(429, "text/plain; charset=utf-8", "Terlalu cepat");
+    return false;
+  }
+  lastActionMs = now;
+  return true;
+}
+
+static void persistState() {
+  prefs.putUInt("e_wh", (uint32_t)(energyWh * 1000.0));
+  prefs.putInt("sensor_on", sensorOn);
+  prefs.putInt("sensor_off", sensorOff);
+  prefs.putInt("delay_s", delayS);
+  prefs.putInt("mode", mode);
+}
+
+static void handleRoot() {
+  if (server.hasArg("t")) {
+    const String presented = server.arg("t");
+    if (faValidCookieValue(presented.c_str(), 64) &&
+        faTokenEquals(presented.c_str(), tokenValue)) {
+      char header[128];
+      snprintf(header, sizeof(header),
+               "%s=%s; HttpOnly; SameSite=Strict; Path=/",
+               COOKIE_NAME, presented.c_str());
+      server.sendHeader("Set-Cookie", header);
+      server.sendHeader("Location", "/");
+      sendHeaders();
+      server.send(302, "text/plain; charset=utf-8", "Token tersimpan");
+      return;
+    }
+  }
+  sendHeaders();
+  server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
+}
+
+// 22 kunci FLOODALERT, dipakai bersama HTTP dan (Task 4) MQTT.
+static void buildStatusJson(char *buf, size_t size) {
+  snprintf(buf, size,
+      "{\"sensor_raw\":%d,\"sensor_v\":%.3f,\"wet\":%s,\"alarm\":%s,"
+      "\"led\":%s,\"buzzer\":%s,\"sensor_on\":%d,\"sensor_off\":%d,"
+      "\"lcd\":%s,\"lcd_addr\":\"0x%02X\",\"uptime_s\":%lu,"
+      "\"e_wh\":%.6f,\"p_mw\":%.1f,\"mode\":\"%s\",\"delay_s\":%d,"
+      "\"boot_phase\":\"%s\",\"i2c_devices\":%d,\"wifi_state\":\"%s\","
+      "\"token_required\":%s,\"ota_enabled\":%s,\"mqtt_enabled\":%s,"
+      "\"hist_len\":%d}",
+      raw, volts, onOff(wet), onOff(alarmOn), onOff(redOn), onOff(buzzerOn),
+      sensorOn, sensorOff, onOff(lcdOk), lcdAddr,
+      millis() / 1000UL, energyWh, milliWatt, faModeKeyFor(mode), delayS,
+      bootKey(), i2cDevices, netKey(), "true", onOff(otaEnabled),
+      onOff(mqttEnabled), histCount);
+}
+
+static void handleStatus() {
+  static char body[STATUS_BUF];
+  buildStatusJson(body, sizeof(body));
+  sendHeaders();
+  server.send(200, "application/json", body);
+}
+
+static void handleConfigReadback() {
+  char body[160];
+  snprintf(body, sizeof(body),
+           "{\"delay_s\":%d,\"sensor_on\":%d,\"sensor_off\":%d,\"mode\":\"%s\"}",
+           delayS, sensorOn, sensorOff, faModeKeyFor(mode));
+  sendHeaders();
+  server.send(200, "application/json", body);
+}
+
+static void handleConfig() {
+  const bool hasArgs = server.hasArg("delay_s") || server.hasArg("sensor_on") ||
+                       server.hasArg("sensor_off") || server.hasArg("mode");
+  if (!hasArgs) {
+    char body[160];
+    snprintf(body, sizeof(body),
+             "{\"delay_s\":%d,\"sensor_on\":%d,\"sensor_off\":%d,\"mode\":\"%s\"}",
+             delayS, sensorOn, sensorOff, faModeKeyFor(mode));
+    sendHeaders();
+    server.send(200, "application/json", body);
+    return;
+  }
+
+  int newDelay = delayS;
+  int newOn = sensorOn;
+  int newOff = sensorOff;
+  int newMode = mode;
+  if (server.hasArg("delay_s")) {
+    newDelay = server.arg("delay_s").toInt();
+    if (!faValidDelaySeconds(newDelay)) {
+      sendHeaders();
+      server.send(400, "text/plain; charset=utf-8", "delay_s harus 5-200 detik");
+      return;
+    }
+  }
+  if (server.hasArg("sensor_on")) newOn = server.arg("sensor_on").toInt();
+  if (server.hasArg("sensor_off")) newOff = server.arg("sensor_off").toInt();
+  if (server.hasArg("sensor_on") || server.hasArg("sensor_off")) {
+    if (!faValidThreshold(newOn, newOff)) {
+      sendHeaders();
+      server.send(400, "text/plain; charset=utf-8", "Histeresis harus 10-20%");
+      return;
+    }
+  }
+  if (server.hasArg("mode")) {
+    newMode = faParseMode(server.arg("mode").c_str());
+    if (newMode < 0) {
+      sendHeaders();
+      server.send(400, "text/plain; charset=utf-8", "Mode tidak dikenal");
+      return;
+    }
+  }
+  if (!authorized() || !actionAllowed()) return;
+
+  delayS = newDelay;
+  sensorOn = newOn;
+  sensorOff = newOff;
+  mode = newMode;
+  persistState();
+  handleConfigReadback();
+}
+
+static void handleOverride() {
+  const int newMode = faParseMode(server.arg("mode").c_str());
+  if (newMode < 0) {
+    sendHeaders();
+    server.send(400, "text/plain; charset=utf-8", "Mode tidak dikenal");
+    return;
+  }
+  if (!authorized() || !actionAllowed()) return;
+  mode = newMode;
+  persistState();
+  char body[48];
+  snprintf(body, sizeof(body), "{\"mode\":\"%s\"}", faModeKeyFor(mode));
+  sendHeaders();
+  server.send(200, "application/json", body);
+}
+
+static void startAccessPoint() {
+  const uint64_t mac = ESP.getEfuseMac();
+  snprintf(apSsid, sizeof(apSsid), "FLOODALERT-%04X", (unsigned)(mac & 0xFFFFu));
+  faFormatMacToken(mac ^ 0x123456789ABCULL, apPass, sizeof(apPass));
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(apSsid, apPass);
+  netState = NET_AP;
+  MDNS.begin("floodalert");
+  Serial.print("AP: "); Serial.print(apSsid);
+  Serial.print(" sandi: "); Serial.println(apPass);
+  Serial.println("URL: http://192.168.4.1 atau http://floodalert.local");
+}
+
+static int scanI2C() {
+  int found = 0;
+  for (int addr = 1; addr < 127; ++addr) {
+    Wire.beginTransmission((uint8_t)addr);
+    if (Wire.endTransmission() == 0) ++found;
+  }
+  return found;
+}
+
+static void sampleSensor() {
+  int samples[5];
+  for (int i = 0; i < 5; ++i) {
+    samples[i] = faApplySensorPolarity(analogRead(PIN_SENSOR),
+                                       FLOODALERT_SENSOR_INVERT);
+  }
+  adcWindow[adcIndex] = samples[4];
+  adcIndex = (adcIndex + 1) % 5;
+  if (adcCount < 5) ++adcCount;
+  raw = faMedian5(adcWindow, adcCount);
+  volts = faAdcToVolts(raw, 3.3f);
+
+  const unsigned long now = millis();
+  const bool nextWet = faWetDecision(raw, sensorOn, sensorOff, wet);
+  wet = nextWet;
+  if (wet) lastWetMs = now;
+  if (mode == FA_MODE_TEST || wet) {
+    alarmOn = true;
+  } else if (alarmOn && now - lastWetMs >= (unsigned long)delayS * 1000UL) {
+    alarmOn = false;
+  }
+  faBuzzerLevel(wet, alarmOn, mode, redOn, greenOn, buzzerOn);
+  digitalWrite(PIN_LED_RED, redOn ? HIGH : LOW);
+  digitalWrite(PIN_LED_GREEN, greenOn ? HIGH : LOW);
+  digitalWrite(PIN_BUZZER, buzzerOn ? HIGH : LOW);
+}
+
+static void samplePower(unsigned long dtMs) {
+  if (inaOk) {
+    busV = ina.getBusVoltage_V();
+    milliAmp = ina.getCurrent_mA();
+    milliWatt = busV * milliAmp;
+    energyWh += faEnergyIncrementWh(busV, milliAmp, dtMs);
+  }
+  hist[histHead].t_s = millis() / 1000UL;
+  hist[histHead].mw = milliWatt;
+  hist[histHead].wet = wet;
+  histHead = (histHead + 1) % HIST_LEN;
+  if (histCount < HIST_LEN) ++histCount;
+}
+
+static void refreshLcd() {
+  if (!lcdOk || !lcd) return;
+  lcd->setCursor(0, 0);
+  lcd->print(alarmOn ? F("AIR TINGGI!  ") : F("STATUS: AMAN "));
+  char line[17];
+  snprintf(line, sizeof(line), "ADC:%4d %4.2fV", raw, volts);
+  lcd->setCursor(0, 1);
+  lcd->print(line);
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_SENSOR, INPUT);
+  pinMode(PIN_LED_RED, OUTPUT);
+  pinMode(PIN_LED_GREEN, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_LED_RED, LOW);
+  digitalWrite(PIN_LED_GREEN, HIGH);
+  digitalWrite(PIN_BUZZER, LOW);
+
+  const uint64_t mac = ESP.getEfuseMac();
+  faMqttDeviceId(mac, nodeId, sizeof(nodeId));
+#if defined(FLOODALERT_TOKEN)
+  snprintf(tokenValue, sizeof(tokenValue), "%s", FLOODALERT_TOKEN);
+#else
+  faFormatMacToken(mac, tokenValue, sizeof(tokenValue));
+#endif
+  Serial.print("Token dashboard: "); Serial.println(tokenValue);
+  Serial.print("Enroll: http://floodalert.local/?t="); Serial.println(tokenValue);
+
+  prefs.begin("floodalert", false);
+  sensorOn = prefs.getInt("sensor_on", SENSOR_ON_EXAMPLE);
+  sensorOff = prefs.getInt("sensor_off", SENSOR_OFF_EXAMPLE);
+  if (!faValidThreshold(sensorOn, sensorOff)) {
+    sensorOn = SENSOR_ON_EXAMPLE;
+    sensorOff = SENSOR_OFF_EXAMPLE;
+  }
+  delayS = prefs.getInt("delay_s", DELAY_DEFAULT_S);
+  if (!faValidDelaySeconds(delayS)) delayS = DELAY_DEFAULT_S;
+  const int savedMode = prefs.getInt("mode", FA_MODE_AUTO);
+  mode = (savedMode >= 0 && savedMode < FA_MODE_COUNT) ? savedMode : FA_MODE_AUTO;
+  energyWh = (double)prefs.getUInt("e_wh", 0) / 1000.0;
+
+  bootPhase = BOOT_WIFI;
+  if (strlen(FLOODALERT_SSID) > 0) {
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(FLOODALERT_SSID, FLOODALERT_PASS);
+    netState = NET_CONNECTING;
+    netDeadlineMs = millis() + STA_TIMEOUT_MS;
+  } else {
+    startAccessPoint();
+  }
+
+  bootPhase = BOOT_I2C;
+  Wire.begin(PIN_SDA, PIN_SCL);
+  Wire.setTimeOut(100);
+  i2cDevices = scanI2C();
+  Wire.beginTransmission(LCD_ADDR_PRIMARY);
+  if (Wire.endTransmission() == 0) {
+    lcdAddr = LCD_ADDR_PRIMARY;
+  } else {
+    Wire.beginTransmission(LCD_ADDR_ALT);
+    if (Wire.endTransmission() == 0) lcdAddr = LCD_ADDR_ALT;
+  }
+  if (lcdAddr == LCD_ADDR_PRIMARY || lcdAddr == LCD_ADDR_ALT) {
+    lcd = new LiquidCrystal_I2C(lcdAddr, 16, 2);
+    lcd->init();
+    lcd->backlight();
+    lcdOk = true;
+  } else {
+    Serial.println("LCD I2C tidak terdeteksi (0x27/0x3F)");
+  }
+
+  Wire.beginTransmission(INA_ADDR);
+  if (Wire.endTransmission() == 0 && ina.begin()) {
+    ina.setCalibration_32V_2A();  // WiFi menyala > 400 mA
+    inaOk = true;
+  } else {
+    Serial.println("INA219 tidak terdeteksi; berjalan tanpa pengukuran daya");
+  }
+
+  server.on("/", handleRoot);
+  server.on("/api/status", handleStatus);
+  server.on("/api/config", handleConfig);
+  server.on("/api/override", handleOverride);
+  server.begin();
+  bootPhase = BOOT_READY;
+  lastSensorMs = millis();
+  lastPowerMs = lastSensorMs;
+  lastLcdMs = lastSensorMs;
+  lastSaveMs = lastSensorMs;
+  Serial.println("FLOODALERT siap");
+}
+
+void loop() {
+  const unsigned long now = millis();
+  server.handleClient();
+
+  if (netState == NET_CONNECTING) {
+    if (WiFi.status() == WL_CONNECTED) {
+      netState = NET_STA;
+      MDNS.begin("floodalert");
+      Serial.print("IP: "); Serial.println(WiFi.localIP());
+    } else if (now >= netDeadlineMs) {
+      startAccessPoint();
+    }
+  }
+
+  if (now - lastSensorMs >= SENSOR_SAMPLE_MS) {
+    lastSensorMs = now;
+    sampleSensor();
+  }
+  if (now - lastPowerMs >= POWER_SAMPLE_MS) {
+    const unsigned long dt = now - lastPowerMs;
+    lastPowerMs = now;
+    samplePower(dt);
+  }
+  if (now - lastLcdMs >= LCD_REFRESH_MS) {
+    lastLcdMs = now;
+    refreshLcd();
+  }
+  if (now - lastSaveMs >= SAVE_MS) {
+    lastSaveMs = now;
+    persistState();
+  }
+}

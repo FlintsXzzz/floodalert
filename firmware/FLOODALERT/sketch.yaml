@@ -1,0 +1,16 @@
+# Profil arduino-cli untuk build yang dapat direproduksi.
+# Pakai: arduino-cli compile --profile floodalert firmware/FLOODALERT
+# Tanpa default_profile, `arduino-cli compile --fqbn ...` tetap memakai core dan
+# library yang terpasang di sistem.
+profiles:
+  floodalert:
+    fqbn: esp32:esp32:esp32
+    platforms:
+      - platform: esp32:esp32 (3.3.12)
+        platform_index_url: https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+    libraries:
+      - Adafruit GFX Library (1.13.0)
+      - Adafruit BusIO (1.17.4)
+      - Adafruit INA219 (1.2.3)
+      - LiquidCrystal I2C (1.1.2)
+      - PubSubClient (2.8)
