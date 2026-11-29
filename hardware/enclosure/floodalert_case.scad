@@ -1,4 +1,5 @@
-// FLOODALERT - kotak parameter untuk ESP32, LCD 16x2 dan wadah air.
+// FLOODALERT - kotak parameter untuk ESP32, LCD 2004 (20x4) dan wadah air.
+// PERINGATAN: dimensi LCD belum diukur secara fisik. File ini BUKAN final/print-ready.
 // Semua ukuran dalam mm. Nilai di sini adalah titik awal; ukur komponen nyata
 // dan isi kolom "nilai_terukur" di params.csv sebelum mencetak.
 // Tidak ada berkas STL yang disimpan di repositori.
@@ -15,7 +16,7 @@ box_y       = 50;
 box_z       = 30;
 box_wall    = 2.0;
 
-lcd_w       = 72;    // bukaan LCD 16x2
+lcd_w       = 0;     // TBD: ukur badan LCD 2004 (20x4) - belum diukur
 lcd_h       = 27;
 lcd_depth   = 12;
 

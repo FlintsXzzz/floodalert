@@ -1,6 +1,6 @@
 # Enclosure FLOODALERT
 
-Folder ini berisi kotak parametrik untuk ESP32, LCD 16×2, LED, buzzer, dan wadah
+Folder ini berisi kotak parametrik untuk ESP32, LCD 2004 (20×4), LED, buzzer, dan wadah
 air transparan. Berkas `.scad` dibuka dengan OpenSCAD; **`*.stl` sengaja tidak
 disimpan** di repositori karena hasil cetak bergantung pada dimensi komponen yang
 diukir kelompok.
@@ -15,7 +15,7 @@ diukir kelompok.
 
 ## Sebelum mencetak
 
-1. Ukur ESP32 DevKit, LCD 16×2, LED, buzzer, kabel sensor, dan wadah air dengan
+1. Ukur ESP32 DevKit, LCD 2004 (20×4), LED, buzzer, kabel sensor, dan wadah air dengan
    jangka sorong. Isi `nilai_terukur` di `params.csv`, lalu salin angkanya ke
    variabel di bagian atas `floodalert_case.scad`.
 2. Foto bagian belakang LCD. Modul I²C dipakai; bila ternyata LCD paralel 16 pin,
@@ -48,3 +48,22 @@ git status --short                                                          # ta
 
 Ukuran ambang dan besaran V/I/R/P tetap harus berasal dari pengukuran nyata;
 lihat `docs/calibration.md`.
+
+## Daftar ukur LCD 2004 (belum diisi)
+
+Dimensi berikut TIDAK boleh diisi dari dugaan. Isi setelah mengukur modul nyata, lalu salin ke `params.csv` dan `floodalert_case.scad`.
+
+| Parameter | Status | Keterangan |
+|---|---|---|
+| Lebar PCB LCD | TBD | Bukan lebar jendela tampilan |
+| Tinggi PCB LCD | TBD | Bukan tinggi jendela tampilan |
+| Lebar jendela tampilan | TBD | Area karakter 20×4 |
+| Tinggi jendela tampilan | TBD | Area karakter 20×4 |
+| Posisi lubang mounting | TBD | Diukur dari sudut PCB |
+| Kedalaman modul + header I²C | TBD | Termasuk kabel |
+| ESP32 DevKit (P×L×T) | TBD | Termasuk header |
+| Diameter lubang LED | TBD | Sesuai LED 5 mm |
+| Diameter buzzer | TBD | Sesuai modul nyata |
+| Ruang kabel & cable exit | TBD | Jangan mepet dinding |
+
+Kotak lama 100×70×35 mm **tidak dianggap** cukup untuk LCD 2004 sebelum semua ukuran di atas diisi. File ini BELUM print-ready dan tidak ada STL final yang dihasilkan.

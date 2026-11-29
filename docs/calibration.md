@@ -73,3 +73,14 @@ dan ditampilkan sebagai `SENSOR?`, bukan `AMAN`.
 
 Kompilasi yang lolos bukan bukti fisik; semua checklist di atas wajib diisi
 sebelum alat dipakai.
+
+## 6. LCD 2004 dan alamat I²C
+
+Sebelum merangkai, periksa bagian belakang LCD: pastikan modul bertanda 2004 dan backpack I²C (SDA/SCL). LCD paralel 16 pin adalah gate stop — hentikan dan minta desain ulang.
+
+1. Hubungkan SDA → GPIO21 dan SCL → GPIO22.
+2. Ukur tegangan SDA dan SCL terhadap GND saat bus aktif; keduanya wajib ≤3,6 V. Jika backpack menarik ke 5 V, gunakan penggeser level I²C bidirectional atau susunan 3,3 V terverifikasi. Jangan membuang pull-up berdasarkan dugaan.
+3. Nyalakan ESP32 dan baca Serial Monitor: firmware mencetak `Scan I2C:` diikuti alamat yang terdeteksi. LCD umum di 0x27 atau 0x3F; INA219 di 0x40 dan tidak boleh dipilih sebagai LCD.
+4. Catat alamat LCD hasil pemindaian ke tabel pengukuran. Status ini tetap PENDING sampai dicatat dari perangkat nyata.
+
+Nilai `SENSOR_ON`/`SENSOR_OFF` tidak boleh diambil dari tegangan hasil konversi ADC; keduanya berasal dari pengukuran basah/kering pada prosedur di atas.

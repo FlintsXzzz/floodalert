@@ -2,7 +2,7 @@
 
 Proposal Ujian Praktik Fisika Kelas XII SMAN Cahaya Madani Banten Boarding School, Tahun Ajaran 2026/2027.
 
-FLOODALERT adalah alat peraga peringatan ketinggian air berbasis sensor konduktivitas, ESP32, LCD 16×2, dan INA219. Ketika air menyentuh sensor, LED merah dan buzzer aktif serta LCD menampilkan `AIR TINGGI!`; jika tidak, LED hijau menyala dan LCD menampilkan `STATUS: AMAN`. Sistem hanya memiliki **satu tingkat peringatan** dengan dua nilai ambang (`SENSOR_ON`/`SENSOR_OFF`) sebagai histeresis — bukan alarm multi-level dan bukan pengukur ketinggian air kontinu.
+FLOODALERT adalah alat peraga peringatan ketinggian air berbasis sensor konduktivitas, ESP32, LCD 2004 (20×4), dan INA219. Ketika air menyentuh sensor, LED merah dan buzzer aktif serta LCD menampilkan `AIR TINGGI!`; jika tidak, LED hijau menyala dan LCD menampilkan `STATUS: AMAN`. Sistem hanya memiliki **satu tingkat peringatan** dengan dua nilai ambang (`SENSOR_ON`/`SENSOR_OFF`) sebagai histeresis — bukan alarm multi-level dan bukan pengukur ketinggian air kontinu.
 
 ## Isi repositori
 
@@ -77,3 +77,20 @@ Proposal masih berisi placeholder `[Isi]` untuk NIS dan data hasil pengujian. Ni
 ## Lisensi
 
 Kode di bawah MIT; proposal dan dokumen di bawah CC BY 4.0. Lihat `LICENSE`.
+
+## LCD 2004 (20×4) dan pembaruan 2026-11-29
+
+LCD yang dipakai adalah modul 2004 (20 kolom × 4 baris) dengan backpack I²C pada SDA GPIO21 / SCL GPIO22. Firmware memakai `LiquidCrystal_I2C(lcdAddr, 20, 4)` dan buffer 21 karakter per baris.
+
+| Baris | Isi |
+|---|---|
+| 0 | `FLOODALERT SYSTEM` |
+| 1 | `STATUS: AMAN`, `AIR TINGGI!`, atau `SENSOR?` |
+| 2 | `ADC:<raw>  V:<volt>` |
+| 3 | `INA:<V>V <mA>mA` atau `INA: TIDAK ADA` |
+
+Alamat LCD dipindai otomatis (0x27 lalu 0x3F) dan hasilnya dicetak di Serial Monitor; INA219 pada 0x40 tidak ikut dipilih sebagai LCD. Jika pemindaian gagal, firmware melaporkan `LCD I2C tidak terdeteksi` dengan jelas.
+
+Keamanan web: header `Cookie`, `Origin`, dan `Host` diregistrasi sebelum `server.begin()`; validasi Origin bersifat eksak; perubahan konfigurasi dan override hanya diterima melalui POST; LED hijau tidak menyala sebelum sensor tervalidasi.
+
+Status alamat LCD, tegangan SDA/SCL ≤3,6 V, kalibrasi sensor, dan dimensi enclosure **masih menunggu bukti fisik** — lihat `docs/QUALITY-BAR.md`.

@@ -239,7 +239,7 @@ ESP32 DevKit dipilih karena memiliki ADC, beberapa pin digital, dan sudah banyak
 | LED merah dan hijau | 5 mm, arus kerja sekitar 5–10 mA | Indikator kondisi bahaya dan normal |
 | Resistor 220 Ω | 1/4 W | Membatasi arus LED |
 | Buzzer aktif | 3,3 V (modul 3 kaki) atau 5 V dengan driver | Alarm berbunyi saat kondisi bahaya |
-| LCD karakter | 16×2 dengan adapter I²C (alamat umum 0x27 atau 0x3F) | Menampilkan `STATUS: AMAN` dan `AIR TINGGI!` |
+| LCD karakter | 2004 (20×4) dengan adapter I²C (alamat umum 0x27 atau 0x3F) | Menampilkan identitas sistem, `STATUS: AMAN` / `AIR TINGGI!` / `SENSOR?`, nilai ADC dan tegangan, serta status INA219 pada empat baris |
 | Breadboard dan kabel jumper | Standar | Menyusun rangkaian sementara |
 | Sumber daya | USB 5 V atau baterai, regulator 3,3 V on-board | Menyalakan ESP32 dan sensor |
 | Multimeter digital | Mode V, Ω, dan A | Mengukur besaran listrik dan memeriksa hasil INA219 |
@@ -286,7 +286,7 @@ Berikut adalah daftar alat dan bahan yang digunakan beserta estimasi harga. Harg
 | 7 | Breadboard | 1 | Rp10.000 |
 | 8 | Kabel jumper | 1 set | Rp10.000 |
 | 9 | Kabel USB dan sumber daya 5 V | 1 | Rp15.000 |
-| 10 | LCD karakter 16×2 dengan adapter I²C | 1 | Rp35.000 |
+| 10 | LCD karakter 2004 (20×4) dengan adapter I²C | 1 | Rp35.000 |
 | 11 | INA219 CJMCU-219 | 1 | Rp25.000 |
 | | **Subtotal komponen elektronik** | | **Rp193.000** |
 | 12 | Wadah plastik transparan | 1 | Rp15.000 |
@@ -314,7 +314,7 @@ Rancangan sistem terdiri atas tiga bagian utama: bagian masukan (sensor dan air)
                 └──┬────────┬────────┬──────┬──┘
           GPIO26   │ GPIO27 │ GPIO25 │ GPIO21/22
              │     │        │        │      │
-         LED merah │  LED hijau   buzzer   LCD 16×2 I²C + INA219 0x40
+         LED merah │  LED hijau   buzzer   LCD 2004 (20×4) I²C + INA219 0x40
              └─────┴────────┴────────┴──────┘
                     status ditampilkan juga di LCD
 ```
@@ -536,6 +536,10 @@ Luaran yang diharapkan dari kegiatan ini adalah:
 2. Laporan praktikum berisi proposal, data kalibrasi, data pengujian, analisis, dan kesimpulan.
 3. Dokumentasi berupa foto rangkaian, foto pengujian, dan catatan pembacaan Serial Monitor.
 4. Program ESP32 yang dapat dikembangkan lebih lanjut untuk penambahan tingkat peringatan atau pencatatan data.
+
+**CATATAN PEMBARUAN PERANGKAT KERAS (2026-11-29)**
+
+Perbaikan berikut disinkronkan dengan firmware dan dokumentasi tanpa mengubah Bab I–V yang diuji: modul LCD yang dipakai adalah 2004 (20 kolom × 4 baris) dengan adapter I²C (alamat umum 0x27 atau 0x3F, ditentukan oleh pemindaian nyata). Tampilan memakai empat baris: judul sistem, status (`STATUS: AMAN` / `AIR TINGGI!` / `SENSOR?`), nilai ADC beserta tegangannya, serta pembacaan INA219 atau keterangan tidak tersedia. Harga LCD pada RAB tetap merupakan estimasi historis; harga aktual modul 2004 belum diverifikasi dan tidak ditambahkan tanpa bukti pembelian. Dimensi enclosure untuk LCD 2004 juga masih TBD dan tidak dinyatakan siap cetak.
 
 **DAFTAR PUSTAKA**
 

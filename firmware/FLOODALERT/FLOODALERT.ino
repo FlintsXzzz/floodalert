@@ -49,6 +49,8 @@ static const int PIN_SCL = 22;
 static const uint8_t LCD_ADDR_PRIMARY = 0x27;
 static const uint8_t LCD_ADDR_ALT = 0x3F;
 static const uint8_t INA_ADDR = 0x40;
+static const int LCD_COLUMNS = 20;
+static const int LCD_ROWS = 4;
 
 static const unsigned long SENSOR_SAMPLE_MS = 500UL;
 // Sub-sampel ADC diambil setiap 5 ms, bukan berturut-turut dalam mikrodetik,
@@ -116,13 +118,13 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
   $('raw').textContent = s.sensor_raw + ' / ' + s.sensor_on + '-' + s.sensor_off;
   $('volts').textContent = Number(s.sensor_v).toFixed(2) + ' V';
   $('out').textContent = (s.led ? 'merah' : 'hijau') + ' / ' + (s.buzzer ? 'bunyi' : 'senyap');
-  $('energy').textContent = s.p_mw.toFixed(0) + ' mW / ' + s.e_wh.toFixed(4) + ' Wh';
+  $('energy').textContent = (s.p_mw < 0 ? 'N/A' : s.p_mw.toFixed(0) + ' mW') + ' / ' + s.e_wh.toFixed(4) + ' Wh';
   $('devices').textContent = (s.lcd ? 'ada' : 'tidak ada') + ' / ' + s.i2c_devices + ' perangkat';
   $('mode').textContent = s.mode;
   for (const m of ['auto','silent','test']) $('m-' + m).setAttribute('aria-pressed', String(s.mode === m));
  }
  function act(mode, retried) {
-  fetch('/api/override?mode=' + mode).then((r) => {
+  fetch('/api/override', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'mode=' + encodeURIComponent(mode)}).then((r) => {
    if (r.status === 429 && !retried) setTimeout(() => act(mode, true), 350);
    return r.json();
   }).then((j) => { if (j && j.mode) paint(j); }).catch(() => {});
@@ -171,7 +173,7 @@ a{color:#7aa7ff;font-size:12px}
  const $ = (id) => document.getElementById(id);
  function row(t, mw, wet) {
   const tr = document.createElement('tr');
-  for (const v of [t, mw.toFixed(0), wet ? 'tinggi' : 'normal']) {
+  for (const v of [t, mw < 0 ? 'N/A' : mw.toFixed(0), wet ? 'tinggi' : 'normal']) {
    const td = document.createElement('td');
    td.textContent = v;
    tr.appendChild(td);
@@ -186,7 +188,7 @@ a{color:#7aa7ff;font-size:12px}
   $('rawbar').className = fault ? 'fault' : (s.alarm ? 'hot' : '');
   $('state').className = fault ? 'fault' : '';
   $('state').textContent = s.alarm ? 'AIR TINGGI!' : (fault ? 'SENSOR?' : 'AMAN');
-  $('power').textContent = s.p_mw.toFixed(0) + ' mW';
+  $('power').textContent = s.p_mw < 0 ? 'N/A' : s.p_mw.toFixed(0) + ' mW';
   $('energy').textContent = s.e_wh.toFixed(4) + ' Wh';
   $('mode').textContent = s.mode;
   const body = $('rows');
@@ -237,7 +239,7 @@ static bool sensorFault = true;
 static bool wet = false;
 static bool alarmOn = false;
 static bool redOn = false;
-static bool greenOn = true;
+static bool greenOn = false;
 static bool buzzerOn = false;
 static unsigned long lastWetMs = 0;
 
@@ -391,20 +393,21 @@ static void persistState() {
   }
 }
 
+static bool originAllowed() {
+  if (!server.hasHeader("Origin")) return true;
+  return faOriginAllowed(server.header("Origin").c_str(), server.header("Host").c_str());
+}
+
 static void handleRoot() {
   // Enrolmen hanya lewat POST: token dikirim di badan request, bukan di URL,
   // sehingga tidak tertinggal di riwayat peramban maupun Referer.
   if (server.method() == HTTP_POST && server.hasArg("t")) {
     // Pertahanan tambahan: bila browser mengirim Origin, harus cocok dengan Host.
     // curl tidak mengirim Origin, jadi enrolmen lewat baris perintah tetap jalan.
-    if (server.hasHeader("Origin")) {
-      const String origin = server.header("Origin");
-      const String host = server.header("Host");
-      if (host.length() == 0 || !origin.endsWith(host)) {
-        sendHeaders();
-        server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
-        return;
-      }
+    if (!originAllowed()) {
+      sendHeaders();
+      server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
+      return;
     }
     const String presented = server.arg("t");
     if (faValidCookieValue(presented.c_str(), 64) &&
@@ -438,7 +441,7 @@ static void buildStatusJson(char *buf, size_t size) {
       raw, volts, onOff(wet), onOff(alarmOn), onOff(sensorFault),
       onOff(redOn), onOff(buzzerOn), sensorOn, sensorOff,
       onOff(lcdOk), lcdAddr,
-      millis() / 1000UL, energyWh, milliWatt, faModeKeyFor(mode), delayS,
+      millis() / 1000UL, energyWh, inaOk ? milliWatt : -1.0, faModeKeyFor(mode), delayS,
       bootKey(), i2cDevices, netKey(), "true", onOff(otaEnabled),
       onOff(mqttEnabled), histCount);
 }
@@ -454,7 +457,7 @@ static void buildMqttStatusJson(char *buf, size_t size) {
   snprintf(buf + len - 1, size - len + 1,
            ",\"led_red\":%s,\"led_green\":%s,\"power_mw\":%.1f,"
            "\"energy_wh\":%.6f}",
-           onOff(redOn), onOff(greenOn), milliWatt, energyWh);
+           onOff(redOn), onOff(greenOn), inaOk ? milliWatt : -1.0, energyWh);
 }
 #endif  // FLOODALERT_ENABLE_MQTT
 
@@ -490,8 +493,11 @@ static void handleExport() {
   for (int i = 0; i < histCount; ++i) {
     const int idx = (histCount < HIST_LEN) ? i : (histHead + i) % HIST_LEN;
     char row[80];
-    const int n = snprintf(row, sizeof(row), "%lu,%.1f,%s\n",
-                           hist[idx].t_s, hist[idx].mw, onOff(hist[idx].wet));
+    const int n = (hist[idx].mw < 0)
+                      ? snprintf(row, sizeof(row), "%lu,NA,%s\n",
+                                 hist[idx].t_s, onOff(hist[idx].wet))
+                      : snprintf(row, sizeof(row), "%lu,%.1f,%s\n",
+                                 hist[idx].t_s, hist[idx].mw, onOff(hist[idx].wet));
     if (n <= 0 || (size_t)n >= sizeof(row)) break;
     const size_t next = faAppendf(body, sizeof(body), pos, "%s", row);
     if (next == 0) break;
@@ -524,6 +530,16 @@ static void handleConfig() {
     return;
   }
 
+  if (server.method() != HTTP_POST) {
+    sendHeaders();
+    server.send(405, "text/plain; charset=utf-8", "Metode harus POST");
+    return;
+  }
+  if (!originAllowed()) {
+    sendHeaders();
+    server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
+    return;
+  }
   int newDelay = delayS;
   int newOn = sensorOn;
   int newOff = sensorOff;
@@ -564,6 +580,16 @@ static void handleConfig() {
 }
 
 static void handleOverride() {
+  if (server.method() != HTTP_POST) {
+    sendHeaders();
+    server.send(405, "text/plain; charset=utf-8", "Metode harus POST");
+    return;
+  }
+  if (!originAllowed()) {
+    sendHeaders();
+    server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
+    return;
+  }
   const int newMode = faParseMode(server.arg("mode").c_str());
   if (newMode < 0) {
     sendHeaders();
@@ -594,10 +620,16 @@ static void startAccessPoint() {
 
 static int scanI2C() {
   int found = 0;
+  Serial.println(F("Scan I2C:"));
   for (int addr = 1; addr < 127; ++addr) {
     Wire.beginTransmission((uint8_t)addr);
-    if (Wire.endTransmission() == 0) ++found;
+    if (Wire.endTransmission() == 0) {
+      Serial.print(F(" perangkat 0x"));
+      Serial.println((int)addr, HEX);
+      ++found;
+    }
   }
+  if (found == 0) Serial.println(F(" tidak ada perangkat"));
   return found;
 }
 
@@ -635,7 +667,7 @@ static void samplePower(unsigned long dtMs) {
     energyWh += faEnergyIncrementWh(busV, milliAmp, dtMs);
   }
   hist[histHead].t_s = millis() / 1000UL;
-  hist[histHead].mw = milliWatt;
+  hist[histHead].mw = inaOk ? milliWatt : -1.0f;
   hist[histHead].wet = wet;
   histHead = (histHead + 1) % HIST_LEN;
   if (histCount < HIST_LEN) ++histCount;
@@ -646,12 +678,27 @@ static void samplePower(unsigned long dtMs) {
 
 static void refreshLcd() {
   if (!lcdOk || !lcd) return;
+  char line[LCD_COLUMNS + 1];
+  char text[LCD_COLUMNS + 1];
+
+  faPadRow("FLOODALERT SYSTEM", line, sizeof(line), LCD_COLUMNS);
   lcd->setCursor(0, 0);
-  lcd->print(alarmOn ? F("AIR TINGGI!  ")
-                     : (sensorFault ? F("SENSOR?        ") : F("STATUS: AMAN ")));
-  char line[17];
-  snprintf(line, sizeof(line), "ADC:%4d %4.2fV", raw, volts);
+  lcd->print(line);
+
+  const char *status = sensorFault ? "SENSOR?" : (alarmOn ? "AIR TINGGI!" : "STATUS: AMAN");
+  faPadRow(status, line, sizeof(line), LCD_COLUMNS);
   lcd->setCursor(0, 1);
+  lcd->print(line);
+
+  snprintf(text, sizeof(text), "ADC:%4d  V:%4.2f", raw, volts);
+  faPadRow(text, line, sizeof(line), LCD_COLUMNS);
+  lcd->setCursor(0, 2);
+  lcd->print(line);
+
+  if (inaOk) snprintf(text, sizeof(text), "INA:%.2fV %4.0fmA", busV, milliAmp);
+  else snprintf(text, sizeof(text), "INA: TIDAK ADA");
+  faPadRow(text, line, sizeof(line), LCD_COLUMNS);
+  lcd->setCursor(0, 3);
   lcd->print(line);
 }
 
@@ -662,7 +709,7 @@ void setup() {
   pinMode(PIN_LED_GREEN, OUTPUT);
   pinMode(PIN_BUZZER, OUTPUT);
   digitalWrite(PIN_LED_RED, LOW);
-  digitalWrite(PIN_LED_GREEN, HIGH);
+  digitalWrite(PIN_LED_GREEN, LOW);
   digitalWrite(PIN_BUZZER, LOW);
 
   const uint64_t mac = ESP.getEfuseMac();
@@ -722,7 +769,7 @@ void setup() {
     }
   }
   if (lcdFound) {
-    lcd = new LiquidCrystal_I2C(lcdAddr, 16, 2);
+    lcd = new LiquidCrystal_I2C(lcdAddr, LCD_COLUMNS, LCD_ROWS);
     lcd->init();
     lcd->backlight();
     lcdOk = true;
@@ -752,6 +799,8 @@ void setup() {
   server.on("/api/history", handleHistory);
   server.on("/api/export", handleExport);
   server.on("/chart", handleChart);
+  const char *collectHeaders[] = {"Cookie", "Origin", "Host"};
+  server.collectHeaders(collectHeaders, 3);
   server.begin();
   bootPhase = BOOT_READY;
   lastSensorMs = millis();

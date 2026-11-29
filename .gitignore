@@ -28,3 +28,7 @@ compile_commands.json
 
 # Preprocessed sketch artifacts
 *.ino.cpp
+
+# Build logs
+*-build.log
+build-*.log

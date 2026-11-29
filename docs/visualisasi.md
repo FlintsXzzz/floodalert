@@ -137,3 +137,14 @@ drawChart(document.getElementById('grafik'),
   hardware gate.
 - Verifikasi dokumen: `node --test tests/repo/*.test.js` tetap lulus, dan tidak
   ada token terlarang dari `tests/repo/hygiene.test.js` di berkas ini.
+
+## Tata letak LCD 2004 (20×4)
+
+| Baris | Contoh tampilan | Catatan |
+|---|---|---|
+| 0 | `FLOODALERT SYSTEM` | Judul tetap |
+| 1 | `STATUS: AMAN` / `AIR TINGGI!` / `SENSOR?` | Status + diagnostik sensor, bukan level ketiga |
+| 2 | `ADC: 1763  V:1.98` | Nilai mentah ADC dan tegangan kalibrasi (informasi) |
+| 3 | `INA:5.02V   87mA` / `INA: TIDAK ADA` | Membedakan modul tidak ada dari daya nol |
+
+Setiap baris di-padding sampai 20 karakter dengan `faPadRow()` agar tidak ada karakter sisa saat teks lebih pendek.

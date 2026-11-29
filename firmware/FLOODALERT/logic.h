@@ -385,3 +385,108 @@ static inline bool faMqttTopic(int kind, const char *node, const char *id, char 
   }
   return w > 0 && (size_t)w < size;
 }
+
+// --- Origin checking (CSRF hardening) -------------------------------------
+// ESP32 WebServer exposes header("Origin") and header("Host"), but a plain
+// `origin.endsWith(host)` accepts hostile suffixes such as
+// "http://floodalert.evil.test" for host "floodalert". This helper accepts
+// only an exact authority match with a supported scheme, so state-changing
+// requests from another origin are rejected. Missing or malformed Origin is
+// rejected for state-changing requests by the caller.
+static inline char faAsciiLower(char c) {
+  return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+}
+
+static inline bool faAuthorityEqual(const char *a, size_t aLen, const char *b, size_t bLen) {
+  if (!a || !b || aLen == 0 || aLen != bLen) return false;
+  for (size_t i = 0; i < aLen; ++i) {
+    if (faAsciiLower(a[i]) != faAsciiLower(b[i])) return false;
+  }
+  return true;
+}
+
+// Split an authority ("host" or "host:port") into its host and port parts.
+// Returns false for empty authorities, userinfo ('@'), more than one ':'
+// (IPv6 literals are not used by this dashboard), or non-numeric ports.
+static inline bool faSplitAuthority(const char *authority, size_t len,
+                                    const char **hostOut, size_t *hostLenOut,
+                                    const char **portOut, size_t *portLenOut) {
+  if (!authority || len == 0) return false;
+  const char *colon = nullptr;
+  size_t colonAt = 0;
+  for (size_t i = 0; i < len; ++i) {
+    char c = authority[i];
+    if (c == '@') return false;
+    if (c == ':') {
+      if (colon) return false;
+      colon = authority + i;
+      colonAt = i;
+    }
+  }
+  if (!colon) {
+    *hostOut = authority; *hostLenOut = len;
+    *portOut = nullptr; *portLenOut = 0;
+    return true;
+  }
+  if (colonAt == 0 || colonAt + 1 >= len) return false;
+  for (size_t i = colonAt + 1; i < len; ++i) {
+    if (authority[i] < '0' || authority[i] > '9') return false;
+  }
+  *hostOut = authority; *hostLenOut = colonAt;
+  *portOut = colon + 1; *portLenOut = len - colonAt - 1;
+  return true;
+}
+
+static inline unsigned faPortNumber(const char *port, size_t len, unsigned fallback) {
+  if (!port || len == 0) return fallback;
+  unsigned value = 0;
+  for (size_t i = 0; i < len; ++i) value = value * 10u + (unsigned)(port[i] - '0');
+  return value;
+}
+
+// Strict same-origin check for the local dashboard. `origin` must be exactly
+// "http://" + Host or "https://" + Host, where Host may itself carry a port.
+static inline bool faOriginAllowed(const char *origin, const char *host) {
+  if (!origin || !host) return false;
+  const char *schemeEnd = strstr(origin, "://");
+  if (!schemeEnd) return false;
+  size_t schemeLen = (size_t)(schemeEnd - origin);
+  bool http = (schemeLen == 4 && strncmp(origin, "http", 4) == 0);
+  bool https = (schemeLen == 5 && strncmp(origin, "https", 5) == 0);
+  if (!http && !https) return false;
+  const char *authority = schemeEnd + 3;
+  size_t authLen = strlen(authority);
+  // Origin must be scheme + authority only: no path, query or fragment.
+  for (size_t i = 0; i < authLen; ++i) {
+    char c = authority[i];
+    if (c == '/' || c == '?' || c == '#') return false;
+  }
+  const char *oHost, *oPort, *hHost, *hPort;
+  size_t oHostLen, oPortLen, hHostLen, hPortLen;
+  if (!faSplitAuthority(authority, authLen, &oHost, &oHostLen, &oPort, &oPortLen)) return false;
+  // Host may arrive with a scheme if a proxy supplied it; strip defensively.
+  const char *hostValue = host;
+  const char *hScheme = strstr(host, "://");
+  if (hScheme) hostValue = hScheme + 3;
+  size_t hostLen = strlen(hostValue);
+  if (!faSplitAuthority(hostValue, hostLen, &hHost, &hHostLen, &hPort, &hPortLen)) return false;
+  if (!faAuthorityEqual(oHost, oHostLen, hHost, hHostLen)) return false;
+  unsigned expectedPort = faPortNumber(hPort, hPortLen, https ? 443u : 80u);
+  unsigned actualPort = faPortNumber(oPort, oPortLen, https ? 443u : 80u);
+  return expectedPort == actualPort;
+}
+
+// --- LCD row formatting ---------------------------------------------------
+// Copy at most `width` printable characters from src into dst and pad the
+// remainder with spaces, then NUL-terminate. This guarantees that a shorter
+// message cannot leave stale characters from a previous, longer message.
+// dstSize must be at least width + 1 (20 columns => char line[21]).
+static inline bool faPadRow(const char *src, char *dst, size_t dstSize, size_t width) {
+  if (!dst || dstSize < width + 1 || width == 0) return false;
+  size_t n = src ? strlen(src) : 0;
+  if (n > width) n = width;
+  for (size_t i = 0; i < n; ++i) dst[i] = src[i];
+  for (size_t i = n; i < width; ++i) dst[i] = ' ';
+  dst[width] = '\0';
+  return true;
+}

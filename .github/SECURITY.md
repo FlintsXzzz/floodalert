@@ -51,3 +51,12 @@ dirancang untuk **trusted LAN** dan bukan untuk internet publik.
   dipublikasikan; berkas dapat dihapus dari repositori ini.
 - Workflow CI hanya memiliki izin `contents: read`, tidak memakai secrets,
   dan tidak mengunggah artefak. Dependabot hanya memantau versi GitHub Actions.
+
+## Pembaruan 2026-11-29
+
+- `server.collectHeaders({"Cookie","Origin","Host"}, 3)` wajib dipanggil sebelum `server.begin()`. Tanpa ini `server.header("Cookie")` selalu kosong dan seluruh endpoint terlindungi menolak akses.
+- Cookie `floodalert_auth` memakai `HttpOnly; SameSite=Strict; Path=/`. Token tidak pernah dikirim di query URL; enrollment hanya melalui POST ke `/` dengan field `t`.
+- Validasi Origin memakai `faOriginAllowed()`: skema harus http/https, host harus sama persis (case-insensitive), port default dinormalisasi, serta menolak userinfo/path/suffix-domain. Pemeriksaan `endsWith(host)` sudah dihapus.
+- `/api/config` dan `/api/override` menerima penulisan hanya dengan POST (405 untuk metode lain); keduanya tetap memakai pembatas laju `ACTION_GATE_MS = 300UL`.
+- Token turunan MAC hanya pengenal perangkat, bukan rahasia kriptografis. Perangkat ditujukan untuk LAN tepercaya; TLS tidak diimplementasikan.
+- MQTT tetap opsional dan tanpa autentikasi broker; dokumentasi menyatakannya sebagai fitur trusted-LAN saja.

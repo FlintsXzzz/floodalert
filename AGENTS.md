@@ -2,7 +2,7 @@
 
 ## Apa repositori ini
 
-Proposal Ujian Praktik Fisika Kelompok 2 (SMAN Cahaya Madani Banten Boarding School, 2026/2027) untuk alat peraga peringatan ketinggian air: sensor konduktivitas di GPIO34, ESP32 DevKit, LCD 16×2 I²C, LED merah/hijau, buzzer, dan INA219. Repositori sudah pada keselarasan penuh 0.2.0 — proposal, firmware, tes, CI, enclosure, dan dokumentasi — jadi tidak ada tahap yang "akan lahir" lagi; perubahan berikutnya memperbaiki yang sudah ada.
+Proposal Ujian Praktik Fisika Kelompok 2 (SMAN Cahaya Madani Banten Boarding School, 2026/2027) untuk alat peraga peringatan ketinggian air: sensor konduktivitas di GPIO34, ESP32 DevKit, LCD 2004 (20×4) I²C, LED merah/hijau, buzzer, dan INA219. Repositori sudah pada keselarasan penuh 0.2.0 — proposal, firmware, tes, CI, enclosure, dan dokumentasi — jadi tidak ada tahap yang "akan lahir" lagi; perubahan berikutnya memperbaiki yang sudah ada.
 
 Sumber kebenaran: `proposal_FLOODALERT_Kelompok_2.md` (dokumen), `firmware/FLOODALERT/` (perilaku), `tests/repo/*.test.js` (kontrak yang ditegakkan), `docs/QUALITY-BAR.md` (definisi selesai).
 

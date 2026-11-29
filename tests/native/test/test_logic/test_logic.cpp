@@ -179,6 +179,32 @@ void test_fa_mqtt_contract(void) {
   TEST_ASSERT_NOT_NULL(strstr(cfg, lwtTopic));
 }
 
+
+static void test_fa_origin_allowed() {
+  TEST_ASSERT_TRUE(faOriginAllowed("http://192.168.1.1", "192.168.1.1"));
+  TEST_ASSERT_TRUE(faOriginAllowed("http://192.168.1.1:80", "192.168.1.1"));
+  TEST_ASSERT_TRUE(faOriginAllowed("https://floodalert.local:443", "floodalert.local"));
+  TEST_ASSERT_TRUE(faOriginAllowed("http://FloodAlert.local", "floodalert.local"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://evil192.168.1.1", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1.evil.test", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://user@192.168.1.1", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1/path", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("ftp://192.168.1.1", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1", ""));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:8080", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("not-a-url", "192.168.1.1"));
+}
+
+static void test_fa_pad_row() {
+  char line[21];
+  TEST_ASSERT_TRUE(faPadRow("OK", line, sizeof(line), 20));
+  TEST_ASSERT_EQUAL_STRING("OK                  ", line);
+  TEST_ASSERT_TRUE(faPadRow("1234567890123456789012345", line, sizeof(line), 20));
+  TEST_ASSERT_EQUAL_STRING("12345678901234567890", line);
+  char small[20];
+  TEST_ASSERT_FALSE(faPadRow("x", small, sizeof(small), 20));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa_clamp_adc);
@@ -195,5 +221,7 @@ int main() {
   RUN_TEST(test_fa_auth_helpers);
   RUN_TEST(test_fa_mode_helpers);
   RUN_TEST(test_fa_mqtt_contract);
+  RUN_TEST(test_fa_origin_allowed);
+  RUN_TEST(test_fa_pad_row);
   return UNITY_END();
 }

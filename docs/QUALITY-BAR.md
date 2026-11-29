@@ -38,7 +38,7 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 
 ### 6. Hardware Gates
 
-- Gate LCD: foto bagian belakang LCD; I²C (SDA GPIO21 / SCL GPIO22) diverifikasi sebelum merangkai; LCD paralel 16 pin adalah stop.
+- Gate LCD: foto bagian belakang LCD 2004 (20×4); I²C (SDA GPIO21 / SCL GPIO22) diverifikasi sebelum merangkai; LCD paralel 16 pin adalah stop.
 - Gate tegangan SDA/SCL: tegangan ≤3,6 V sebelum disambung ke GPIO ESP32.
 - Gate sumber daya: satu sumber 5 V teratur; USB/5 V/3V3 bersifat eksklusif.
 - Gate polaritas buzzer: aktif HIGH vs aktif LOW diverifikasi dari modul nyata.
@@ -50,3 +50,14 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 
 - Compile lolos bukan bukti fisik; bukti fisik ditutup oleh hardware gates di atas.
 - Semua nilai V/I/R/P baru harus berasal dari pengukuran nyata, bukan perkiraan.
+
+### Pembaruan 2026-11-29 (LCD 2004)
+
+- Firmware memakai `LCD_COLUMNS = 20`, `LCD_ROWS = 4`, dan buffer `char line[21]`; empat baris ditulis ulang setiap detik dengan padding penuh agar karakter lama tidak tersisa.
+- Alamat LCD dipindai otomatis pada 0x27/0x3F; hasil pemindaian dicetak ke Serial Monitor. INA219 tetap di 0x40 dan tidak dijadikan kandidat LCD.
+- `server.collectHeaders({"Cookie","Origin","Host"}, 3)` dipanggil sebelum `server.begin()` agar otorisasi berfungsi.
+- Validasi Origin memakai helper `faOriginAllowed()` (skema http/https, host persis, port normal) — bukan lagi `endsWith(host)`.
+- Penulisan konfigurasi/override hanya via POST; dashboard memakai POST.
+- LED hijau START LOW dan hanya menyala setelah sensor dinyatakan valid; tidak ada indikasi AMAN sebelum validasi.
+- `p_mw = -1` menandakan INA219 tidak tersedia (dashboard menampilkan `N/A`), bukan daya nol.
+- Enam perintah verifikasi di atas tetap menjadi definisi selesai. Status hardware gate TIDAK berubah karena kompilasi bukan bukti fisik.

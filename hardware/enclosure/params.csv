@@ -9,8 +9,8 @@ box_x,80,,panjang wadah air transparan
 box_y,50,,lebar wadah air transparan
 box_z,30,,tinggi wadah air transparan
 box_wall,2.0,,ketebalan dinding wadah
-lcd_w,72,,ukur badan LCD 16x2 yang dipakai
-lcd_h,27,,tinggi badan LCD 16x2
+lcd_w,,,ukur badan LCD 2004 (20x4) - TBD, belum diukur
+lcd_h,,,tinggi badan LCD 2004 (20x4) - TBD, belum diukur
 lcd_depth,12,,kedalaman modul LCD dari papan
 led_d,5.5,,diameter lubang LED 5 mm
 buzzer_d,12.2,,diameter modul buzzer
