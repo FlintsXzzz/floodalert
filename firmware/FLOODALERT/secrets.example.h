@@ -15,8 +15,9 @@
 // #define FLOODALERT_PASS "GANTI_PASSWORD"
 
 // Token dashboard (opsional). Tanpa ini, firmware memakai 12 digit hex MAC dan
-// mencetak URL enroll http://floodalert.local/?t=<token> di Serial. Token
-// turunan MAC dapat dihitung orang di LAN: pakai hanya untuk demo tepercaya.
+// mencetak perintah enroll `curl -d t=<token> http://floodalert.local/` di
+// Serial (POST, token di badan request). Token turunan MAC dapat dihitung orang
+// di LAN: pakai hanya untuk demo tepercaya.
 // Aturan token: 1-64 karakter, huruf/angka/_/-/. (tanpa Base64).
 // #define FLOODALERT_TOKEN "ganti-token-panjang-dan-unik"
 

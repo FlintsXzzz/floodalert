@@ -11,7 +11,7 @@ FLOODALERT adalah alat peraga peringatan ketinggian air berbasis sensor kondukti
 | `proposal_FLOODALERT_Kelompok_2.md` | Proposal lengkap (BAB I–V + lampiran format data) |
 | `firmware/FLOODALERT/` | Sketch ESP32, `logic.h`, empat env PlatformIO, `secrets.example.h` |
 | `tests/native/` | 11 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
-| `tests/repo/` | 22 tes Node untuk kontrak firmware, MQTT, kebersihan, dan proposal |
+| `tests/repo/` | 24 tes Node untuk kontrak firmware, MQTT, kebersihan, dan proposal |
 | `hardware/enclosure/` | Kotak parametrik OpenSCAD + `params.csv` (STL tidak disimpan) |
 | `.github/workflows/ci.yml` | Guard proposal, compile, empat env PIO, dan kedua suite tes |
 | `docs/QUALITY-BAR.md` | Enam perintah verifikasi dan definisi selesai |
@@ -46,6 +46,8 @@ Env `esp32dev-ota` dan `esp32dev-mqtt-ota` **hanya untuk verifikasi CI** dan mem
 
 Hasil verifikasi 2026-11-27: guard proposal lolos; arduino-cli 1.009.692 B flash (77%) / 61.400 B RAM (18%); PIO `esp32dev` 996.992 B (76,1%) / 61.384 B, `esp32dev-mqtt` 1.001.432 B (76,4%) / 63.248 B, `esp32dev-ota` 1.017.631 B (77,6%) / 63.880 B, `esp32dev-mqtt-ota` 1.022.007 B (78,0%) / 65.744 B; tes native 11/11 dan repo 22/22.
 
+Hasil verifikasi 2026-11-29 setelah perbaikan audit: guard proposal lolos; arduino-cli 1.010.960 B flash (77%) / 61.424 B RAM (18%); PIO `esp32dev` 998.248 B (76,2%), `esp32dev-mqtt` 1.002.660 B (76,5%), `esp32dev-ota` 1.018.879 B (77,7%), `esp32dev-mqtt-ota` 1.023.239 B (78,1%) — semua di bawah batas 90%; tes native 14/14 dan repo 24/24. Gerbang perangkat keras tetap memerlukan bukti fisik manual.
+
 ## Dashboard dan API
 
 Perangkat tersedia di `http://floodalert.local` (mDNS, fallback AP `FLOODALERT-XXXX` setelah 20 s). Halaman `/chart` menampilkan riwayat daya/energi tanpa memakai CDN.
@@ -53,14 +55,14 @@ Perangkat tersedia di `http://floodalert.local` (mDNS, fallback AP `FLOODALERT-X
 | Endpoint | Akses | Fungsi |
 | -------- | ----- | ------ |
 | `GET /` | Publik | Dashboard status dan kontrol mode |
-| `GET /api/status` | Publik | 22 kunci status sensor, alarm, INA219, WiFi, mode |
+| `GET /api/status` | Publik | 23 kunci status sensor (termasuk `sensor_fault`), alarm, INA219, WiFi, mode |
 | `GET /api/config` | Baca bertoken, tulis bertoken | Delay 5–200 s, `sensor_on`/`sensor_off`, mode |
 | `GET /api/override?mode=auto\|silent\|test` | Bertoken | Mode AUTO / senyap / uji |
 | `GET /api/history` | Publik | Riwayat 60 sampel JSON (`t,mw,wet`) |
 | `GET /api/export` | Publik | Riwayat CSV |
 | `GET /chart` | Publik | Grafik dan kontrol konfigurasi |
 
-Token dashboard berasal dari `FLOODALERT_TOKEN` di `firmware/FLOODALERT/secrets.h` (git-ignored; salin dari `secrets.example.h`), atau 12 digit heksadesimal dari `ESP.getEfuseMac()` yang dicetak ke Serial. Enrol sekali lewat `http://floodalert.local/?t=<token>` untuk mendapat cookie `floodalert_auth`. `/api/override` dan tulis `/api/config` dibatasi satu aksi per 300 ms.
+Token dashboard berasal dari `FLOODALERT_TOKEN` di `firmware/FLOODALERT/secrets.h` (git-ignored; salin dari `secrets.example.h`), atau 12 digit heksadesimal dari `ESP.getEfuseMac()` yang dicetak ke Serial. Enrol sekali dengan `curl -d t=<token> http://floodalert.local/` (POST; token di badan request, bukan URL) untuk mendapat cookie `floodalert_auth`. `/api/override` dan tulis `/api/config` dibatasi satu aksi per 300 ms.
 
 ## Opsi kompilasi
 

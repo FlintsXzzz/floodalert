@@ -26,6 +26,15 @@ setiap pembacaan di proposal Lampiran 1–3 sebelum menentukan ambang akhir.
 5. Jika sensor terbaca terbalik (logika modul berbeda), aktifkan
    `FLOODALERT_SENSOR_INVERT` saat kompilasi dan ulangi langkah 2–4.
 
+Ambang `SENSOR_ON`/`SENSOR_OFF` adalah **nilai ADC mentah** hasil pengukuran,
+bukan voltase. Field `sensor_v` di `/api/status`, LCD, dan MQTT hanya
+informasional: firmware memetakan ADC ke rentang ≈150–3100 mV (`ADC_11db`
+ESP32, menurut dokumentasi Espressif) melalui makro `FA_ADC_MIN_MV` dan
+`FA_ADC_MAX_MV` yang bisa ditimpa saat kompilasi bila modul lain dipakai.
+Jangan menentukan ambang dari `sensor_v`; tetap pakai pembacaan mentah.
+Bacaan yang menempel pada rail ADC (≈0 atau ≈4095) ditandai `sensor_fault`
+dan ditampilkan sebagai `SENSOR?`, bukan `AMAN`.
+
 ## 3. Pemeriksaan INA219
 
 1. Pastikan modul terpasang high-side: VIN+ ke sisi sumber 5 V, VIN− ke sisi

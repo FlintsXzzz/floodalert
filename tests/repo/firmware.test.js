@@ -9,7 +9,7 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const ino = read('firmware/FLOODALERT/FLOODALERT.ino');
 
 const EXPECTED_KEYS = [
-  'sensor_raw', 'sensor_v', 'wet', 'alarm', 'led', 'buzzer',
+  'sensor_raw', 'sensor_v', 'wet', 'alarm', 'sensor_fault', 'led', 'buzzer',
   'sensor_on', 'sensor_off', 'lcd', 'lcd_addr', 'uptime_s',
   'e_wh', 'p_mw', 'mode', 'delay_s', 'boot_phase', 'i2c_devices',
   'wifi_state', 'token_required', 'ota_enabled', 'mqtt_enabled', 'hist_len',
@@ -33,7 +33,7 @@ test('peta pin ESP32 sesuai kontrak', () => {
   }
 });
 
-test('/api/status memancarkan tepat 22 kunci', () => {
+test('/api/status memancarkan tepat 23 kunci', () => {
   assert.deepEqual(statusKeys(ino), [...EXPECTED_KEYS].sort());
 });
 
@@ -77,4 +77,29 @@ test('cookie dan gerbang aksi 300 ms', () => {
   const config = ino.slice(ino.indexOf('static void handleConfig('), ino.indexOf('static void startAccessPoint('));
   assert.ok(config.indexOf('faValidDelaySeconds') < config.indexOf('actionAllowed()'),
     'validasi harus terjadi sebelum gerbang laju');
+});
+
+test('gangguan sensor tidak mematikan peringatan bahaya', () => {
+  const at = ino.indexOf('static void sampleSensor()');
+  assert.ok(at >= 0, 'sampleSensor() tidak ditemukan');
+  const end = ino.indexOf('static void samplePower(', at);
+  const body = ino.slice(at, end);
+  assert.doesNotMatch(body, /buzzerOn\s*=\s*false/,
+    'fault branch tidak boleh mematikan buzzer');
+  assert.doesNotMatch(body, /if\s*\(\s*sensorFault\s*\)/,
+    'keputusan alarm harus dihitung dari ambang, bukan dari status fault');
+  assert.match(body, /faBuzzerLevel\(/);
+  assert.match(body, /faGreenAllowed\(/);
+});
+
+test('payload MQTT tidak mengandung kunci ganda', () => {
+  const at = ino.indexOf('static void buildMqttStatusJson(');
+  assert.ok(at >= 0, 'buildMqttStatusJson() tidak ditemukan');
+  const end = ino.indexOf('#endif  // FLOODALERT_ENABLE_MQTT', at);
+  const body = ino.slice(at, end);
+  const baseKeys = statusKeys(ino);
+  const keys = [...body.matchAll(/\\"([a-z0-9_]+)\\":/g)].map((m) => m[1]);
+  assert.equal(keys.length, new Set(keys).size, 'kunci JSON MQTT harus unik');
+  assert.ok(keys.every((k) => !baseKeys.includes(k)),
+    'alias MQTT tidak boleh mengulang kunci dari buildStatusJson()');
 });

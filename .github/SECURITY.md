@@ -23,9 +23,10 @@ FLOODALERT kini memuat firmware ESP32 dengan dashboard lokal. Perangkat
 dirancang untuk **trusted LAN** dan bukan untuk internet publik.
 
 - Token dashboard berasal dari `FLOODALERT_TOKEN` di `secrets.h` (git-ignored)
-  atau 12 digit heksadesimal dari `ESP.getEfuseMac()`. Enrol lewat
-  `http://floodalert.local/?t=<token>` sekali untuk mendapat cookie
-  `floodalert_auth` (HttpOnly, SameSite=Strict). Token MAC dapat dihitung oleh
+  atau 12 digit heksadesimal dari `ESP.getEfuseMac()`. Enrol sekali lewat
+  `curl -d t=<token> http://floodalert.local/` (POST, token di badan request,
+  bukan URL) untuk mendapat cookie `floodalert_auth` (HttpOnly, SameSite=Strict).
+  Token MAC dapat dihitung oleh
   siapa pun di LAN; gunakan token buatan bila jaringan tidak benar-benar
   terpercaya.
 - `/api/status` dan `/chart` dapat dibaca publik. `/api/override`, baca

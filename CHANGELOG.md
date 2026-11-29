@@ -6,6 +6,28 @@ dan proyek memakai [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Sensor gagal-silent: pembacaan yang menempel pada rail ADC kini ditandai
+  `sensor_fault` dan ditampilkan `SENSOR?` pada LCD dan dashboard, bukan `AMAN`.
+  Buzzer tetap hanya berbunyi saat bahaya.
+- Konversi ADC memakai rentang ≈150–3100 mV (`ADC_11db`) alih-alih 0–3300 mV;
+  ambang tetap nilai ADC mentah hasil kalibrasi.
+- Lima sub-sampel ADC diambil setiap 5 ms lewat `millis()` (tanpa `delay()` di
+  `loop()`) sebelum median, menekan gangguan jaringan lebih baik.
+- Enrolmen token hanya lewat POST (`curl -d t=<token> http://floodalert.local/`)
+  dengan header `Referrer-Policy: no-referrer`, sehingga token tidak bocor lewat
+  URL/riwayat peramban.
+- `persistState()` hanya menulis kunci NVS yang berubah (dirty check).
+
+- Peringatan bahaya tetap dihitung dari ambang meski pembacaan jenuh; keadaan
+  gangguan hanya menekan indikasi `AMAN`, tidak mematikan buzzer.
+- Riwayat `/chart` kini ikut menampilkan `SENSOR?`; payload MQTT tidak lagi
+  mengulang kunci `sensor_fault`.
+
+`/api/status` kini memancarkan 23 kunci (ditambah `sensor_fault`); 14 tes Unity
+dan 24 tes repo mengunci kontrak baru ini.
+
 ## [0.2.0] - 2026-11-27
 
 Keselarasan penuh: proposal, firmware, tes, CI, enclosure, dan dokumentasi kini
@@ -18,7 +40,7 @@ pada 2026-11-27; kompilasi lolos bukan bukti fisik (lihat gate perangkat keras).
   LCD 16×2 I²C (0x27/0x3F) dengan deteksi keberadaan modul, indikator merah/
   hijau, buzzer, pembacaan sensor GPIO34 dengan histeresis 10–20%, dan INA219
   high-side (0x40, shunt 0,1 Ω, 32 V/2 A) untuk V/I/P dan energi Wh.
-- Dashboard lokal di `http://floodalert.local` dengan 22 kunci `/api/status`,
+- Dashboard lokal di `http://floodalert.local` dengan 23 kunci `/api/status`,
   `/api/config`, `/api/override`, `/api/history`, `/api/export`, dan `/chart`.
   Riwayat 60 sampel dan NVS menyimpan ambang, delay, mode, dan energi.
 - MQTT + Home Assistant discovery (9 entitas, retained) sebagai opsi kompilasi

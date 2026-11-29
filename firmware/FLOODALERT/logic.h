@@ -16,6 +16,21 @@
 // Full scale of the ESP32 12-bit ADC feeding the water level sensor.
 #define FA_ADC_MAX 4095
 
+// A probe that is unplugged or shorted pins the ADC to either rail. A few LSB
+// of slack tolerates ADC noise. This is a fault check, NOT a water threshold:
+// water thresholds still come from calibration and live in the NVS.
+#define FA_SENSOR_RAIL_LSB 8
+
+// ESP32 ADC_11db usable input range per Espressif documentation is roughly
+// 150 mV .. 3100 mV, not the full 0 .. 3300 mV rail. Override these two
+// macros at build time if a board/attenuation calibration reports other ends.
+#ifndef FA_ADC_MIN_MV
+#define FA_ADC_MIN_MV 150
+#endif
+#ifndef FA_ADC_MAX_MV
+#define FA_ADC_MAX_MV 3100
+#endif
+
 // Fallback broker until FLOODALERT_BROKER is configured.
 #define FA_BROKER_PLACEHOLDER "GANTI_BROKER"
 
@@ -53,7 +68,9 @@ static inline int faClampAdc(int raw) {
   return raw;
 }
 
-// Median of up to the first 5 samples; rejects single-sample spikes.
+// Median of up to the first 5 samples; removes single-sample outliers inside
+// the window. It is not a substitute for sampling spread over time or for an
+// input filter: samples taken microseconds apart cannot reject 50 Hz noise.
 // n <= 0 returns 0; even n uses the upper middle element.
 static inline int faMedian5(const int *samples, int n) {
   if (n <= 0 || samples == nullptr) return 0;
@@ -72,9 +89,31 @@ static inline int faMedian5(const int *samples, int n) {
   return c[n / 2];
 }
 
-// Map a clamped ADC reading to volts against the reference.
+// Map a clamped ADC reading to volts against the reference (full-scale model).
 static inline float faAdcToVolts(int raw, float vref) {
   return ((float)faClampAdc(raw) * vref) / (float)FA_ADC_MAX;
+}
+
+// Map a clamped reading using the usable ADC window, in millivolts. The result
+// is informational (LCD/status/MQTT); decisions use raw counts from calibration.
+static inline float faAdcToVoltsCalibrated(int raw, int minMv, int maxMv) {
+  const int span = maxMv - minMv;
+  if (span <= 0) return 0.0f;
+  const float mv = (float)minMv +
+      ((float)faClampAdc(raw) * (float)span) / (float)FA_ADC_MAX;
+  return mv / 1000.0f;
+}
+
+// A reading pinned to either ADC rail means the probe is likely open or shorted.
+static inline bool faSensorValid(int raw) {
+  const int v = faClampAdc(raw);
+  return v > FA_SENSOR_RAIL_LSB && v < (FA_ADC_MAX - FA_SENSOR_RAIL_LSB);
+}
+
+// Hijau hanya menyala bila benar-benar normal: tidak basah, tidak alarm, dan
+// pembacaan sensor valid. Gangguan sensor menekan AMAN, bukan peringatan.
+static inline bool faGreenAllowed(bool wet, bool alarmOn, bool sensorFault) {
+  return !wet && !alarmOn && !sensorFault;
 }
 
 // Sensor polarity: some modules report LOW when wet, so invert maps raw ->

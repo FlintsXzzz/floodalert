@@ -2,51 +2,62 @@
 
 ## Apa repositori ini
 
-Repo ini menyusun proposal Ujian Praktik Fisika Kelompok 2 (SMAN Cahaya Madani Banten Boarding School, 2026/2027) untuk alat peraga peringatan ketinggian air berbasis sensor konduktivitas, ESP32, dan LCD, dengan nama kerja FLOODALERT. Dokumen utamanya adalah `proposal_FLOODALERT_Kelompok_2.md`.
+Proposal Ujian Praktik Fisika Kelompok 2 (SMAN Cahaya Madani Banten Boarding School, 2026/2027) untuk alat peraga peringatan ketinggian air: sensor konduktivitas di GPIO34, ESP32 DevKit, LCD 16×2 I²C, LED merah/hijau, buzzer, dan INA219. Repositori sudah pada keselarasan penuh 0.2.0 — proposal, firmware, tes, CI, enclosure, dan dokumentasi — jadi tidak ada tahap yang "akan lahir" lagi; perubahan berikutnya memperbaiki yang sudah ada.
 
-Repo sedang dibawa menuju kelengkapan penuh setara level industri: susunan kerja berikut adalah urutan wajib untuk semua tugas berikutnya — kontrak, tes logika, firmware, CI, enclosure, dan dokumentasi — dan setiap tahap wajib punya bukti verifikasi yang bisa dijalankan ulang.
+Sumber kebenaran: `proposal_FLOODALERT_Kelompok_2.md` (dokumen), `firmware/FLOODALERT/` (perilaku), `tests/repo/*.test.js` (kontrak yang ditegakkan), `docs/QUALITY-BAR.md` (definisi selesai).
 
-Rumpun file yang akan lahir: `firmware/FLOODALERT/`, `tests/native/`, `tests/repo/`, `hardware/enclosure/`, dan `.github/workflows/ci.yml`.
+Riset prior art dan daftar ide adopsi (sudah dinilai terhadap batasan desain di bawah): `docs/research/2026-11-29-prior-art-open-source.md` (open-source) dan `docs/research/2026-11-29-proprietary-prior-art.md` (produk properti). Visualisasi alur, pratinjau monitor, dan kode grafik: `docs/visualisasi.md` serta `docs/monitor-preview.html`.
 
-## Aturan Dokumen
+## Perintah verifikasi
 
-- Edit proposal dalam bahasa Indonesia; pertahankan format heading dan tabel yang ada.
-- Placeholder `[Isi]` dan `[TEMPAT LOGO RESMI SEKOLAH]` sengaja dikosongkan sampai kelompok mengisinya — jangan diisi otomatis.
+Enam perintah di `docs/QUALITY-BAR.md` adalah definisi selesai; jangan mengarang perintah lain.
+
+```
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/FLOODALERT
+pio run -d firmware/FLOODALERT -e esp32dev        # lalu -mqtt, -ota, -mqtt-ota
+pio test -d tests/native -e native
+node --test tests/repo/*.test.js
+```
+
+- Guard proposal tidak punya skrip terpisah: jalankan blok `bash` job `proposal-guard` di `.github/workflows/ci.yml` (isinya sama dengan `tests/repo/proposal.test.js`).
+- Env PlatformIO **wajib sequential**, satu per satu: build directory di mount WSL saling menimpa bila dijalankan paralel.
+- Loop cepat saat mengedit dokumen/tes: `node --test tests/repo/*.test.js` (±0,3 s). Tes ini juga menjaga isi `AGENTS.md` dan `QUALITY-BAR.md`, jadi edit keduanya lalu jalankan ulang.
+- Compile lolos bukan bukti fisik; bukti fisik hanya lewat hardware gate di `docs/QUALITY-BAR.md`.
+
+## Jebakan yang mudah terlewat
+
+- `tests/repo/hygiene.test.js` memindai hampir semua berkas teks (kecuali `.github`, `.pio`, `CHANGELOG.md`, `tests/repo`) dan menolak nama komponen proyek pendahulu serta `batasAir = 1500` tanpa penanda "bukan nilai final". Jangan menyebut nama proyek lama itu di dokumen mana pun — daftar token ada di tes, bukan di sini.
+- `tests/repo/firmware.test.js` mengunci: `/api/status` tepat 23 kunci (termasuk `sensor_fault`), peta pin, kunci NVS (`e_wh`, `sensor_on`, `sensor_off`, `delay_s`, `mode`), `loop()` tanpa `delay()`, `ACTION_GATE_MS = 300UL`, dan dua literal `R"slx(...)"` dengan batas 8192 B (`INDEX_HTML`, harus literal pertama) dan 4096 B (`CHART_HTML`). Menambah field status atau HTML berarti memperbarui tes.
+- Baris `function` di dalam HTML/JS sengaja diindentasi **satu spasi** agar `ino2cpp` PlatformIO tidak membacanya sebagai prototipe C++.
+- `logic.h` harus bebas Arduino: `tests/native` mengompilasinya di host lewat `-I../../firmware/FLOODALERT`, dan `FLOODALERT.ino` memakai header yang sama.
+- `platformio.ini` harus tetap tepat empat env, broker `192.0.2.10` (TEST-NET-1) muncul dua kali, dan CI menjaga `p > 90.0` di keempat build. `mqtt.h` harus tetap utuh di dalam `#if defined(FLOODALERT_ENABLE_MQTT)`.
+- Arduino CLI dan PlatformIO memakai paket LCD berbeda (`LiquidCrystal I2C` 1.1.2 vs `LiquidCrystal_I2C` 1.1.4) dan instalasi library terpisah. Jangan menyamakan versi tanpa menguji kedua jalur.
+- `firmware/FLOODALERT/.pio/` sudah ada di working tree dan di-gitignore; jangan commit artefak build atau `secrets.h`.
+- Angka RAB `Rp193.000`/`Rp228.000` dan placeholder proposal dikunci tes — jangan "merapikan" keduanya.
 
 ## Batasan desain yang mengikat
 
-- Satu tingkat peringatan saja. Status hanya normal atau bahaya; tidak ada level WARNING atau DANGER.
-- Histeresi memakai `SENSOR_ON` dan `SENSOR_OFF` dengan selisih sekitar 10–20% dari `SENSOR_ON` untuk mencegah kedipan di batas. Jangan menambah level peringatan.
-- ESP32 DevKit: GPIO34 = sensor air (ADC1, input-only, ≤3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = LCD I²C.
+- Satu tingkat peringatan saja: normal atau bahaya. Tidak ada level WARNING/DANGER tambahan.
+- Histeresis `SENSOR_ON`/`SENSOR_OFF` dengan selisih 10–20% dari `SENSOR_ON`. Nilai contoh di firmware (`SENSOR_ON_EXAMPLE`) bukan nilai final; ambang berasal dari kalibrasi dan disimpan di NVS.
+- ESP32 DevKit: GPIO34 = sensor air (ADC1, input-only, ≤3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = LCD I²C dan INA219 (0x27/0x3F, 0x40).
 - LED merah dan buzzer aktif hanya saat air melewati ambang; LED hijau saat normal. LCD menampilkan `STATUS: AMAN` / `AIR TINGGI!`.
-- LCD wajib, I²C menjadi default, tetapi jenisnya harus diverifikasi dari foto bagian belakang LCD sebelum merangkai. Bila yang dipakai LCD paralel 16 pin, itu adalah gate hardware — hentikan dan minta desain ulang, bukan buat varian firmware kedua.
-- Tegangan SDA/SCL harus ≤3,6 V (batas GPIO ≈3,6 V) sebelum disambung ke GPIO ESP32; gunakan adapter 3,3 V, lepas pull-up 5 V, atau tambah penggeser level.
-- Gunakan satu sumber 5 V teratur; jangan paralelkan keluaran konverter, jangan masukkan 5 V ke 3V3, dan jangan pakai lebih dari satu jalur daya USB/5 V/3V3 secara bersamaan.
-- Setiap nilai ambang dan besaran V/I/R/P harus berasal dari pengukuran nyata; contoh `batasAir = 1500` bukan nilai final; ambang ditentukan dari kalibrasi.
+- LCD wajib. Verifikasi jenisnya dari foto bagian belakang LCD sebelum merangkai; LCD paralel 16 pin adalah gate stop — hentikan dan minta desain ulang, jangan membuat varian firmware kedua.
+- Tegangan SDA/SCL harus ≤3,6 V (batas GPIO ≈3,6 V) sebelum disambung ke ESP32: adapter 3,3 V, lepas pull-up 5 V, atau penggeser level.
+- Gunakan satu sumber 5 V teratur; jangan paralelkan keluaran konverter, jangan masukkan 5 V ke 3V3, dan jangan memakai lebih dari satu jalur daya USB/5 V/3V3 bersamaan. Saat mengukur INA219, kabel USB pemrograman diputus.
+- Setiap nilai ambang dan besaran V/I/R/P harus berasal dari pengukuran nyata; prosedurnya di `docs/calibration.md`.
 
-## Urutan kerja wajib
+## Firmware: opsi kompilasi dan rahasia
 
-1. Kontrak: `AGENTS.md` → `docs/QUALITY-BAR.md` → pintu masuk `/build-floodalert`.
-2. Logika tes: `tests/native/` (Unity, `platform = native`).
-3. Firmware: `firmware/FLOODALERT/`.
-4. CI: `.github/workflows/ci.yml`.
-5. Enclosure: `hardware/enclosure/`.
-6. Dokumentasi: `README.md`, `CHANGELOG.md`, `docs/calibration.md`, `.github/SECURITY.md`, sinkronisasi proposal.
+- `firmware/FLOODALERT/secrets.h` di-gitignore; salin dari `secrets.example.h`. Tanpa berkas itu firmware tetap build dan jatuh ke AP `FLOODALERT-XXXX` (sandi diturunkan dari MAC, dicetak di Serial).
+- `FLOODALERT_ENABLE_MQTT` + `FLOODALERT_BROKER`: MQTT + discovery Home Assistant (9 entitas). Tanpa define, kode MQTT tidak dikompilasi.
+- `FLOODALERT_OTA_PASS` minimal 8 karakter, listen di `floodalert.local:8266`; tidak boleh sama dengan `FLOODALERT_TOKEN`.
+- `FLOODALERT_SENSOR_INVERT` membalik logika sensor.
+- Env `esp32dev-ota` dan `esp32dev-mqtt-ota` hanya untuk CI dan memakai sandi contoh publik — jangan pernah di-flash ke perangkat nyata.
+- Perangkat untuk trusted LAN: token bukan pengganti TLS.
 
-## Definisi selesai
+## Aturan dokumen
 
-Sebuah tahap dianggap selesai setelah enam perintah verifikasi lolos (penjelasan lengkap di `docs/QUALITY-BAR.md`):
-
-1. Guard proposal lolos.
-2. `arduino-cli compile --fqbn esp32:esp32:esp32 firmware/FLOODALERT` lolos.
-3. Empat build PlatformIO lolos secara sequential: `esp32dev`, `esp32dev-mqtt`, `esp32dev-ota`, `esp32dev-mqtt-ota`.
-4. `pio test -d tests/native -e native` lolos.
-5. `node --test tests/repo/*.test.js` lolos.
-6. Semua hardware gate lolos.
-
-Catatan: compile yang lolos bukan bukti fisik; hasil hardware wajib melalui gate yang disebutkan di `docs/QUALITY-BAR.md`.
-
-## Referensi
-
-- `docs/QUALITY-BAR.md`: standar verifikasi, kondisi lulus, dan artefak bukti.
-- `/build-floodalert`: pintu masuk kerja yang mengikuti `AGENTS.md` lalu `docs/QUALITY-BAR.md`.
+- Tulis dalam bahasa Indonesia; pertahankan format heading dan tabel proposal.
+- Placeholder `[Isi]` dan `[TEMPAT LOGO RESMI SEKOLAH]` sengaja kosong dan dijaga tes — jangan diisi otomatis.
+- `hardware/enclosure/`: `*.stl` sengaja tidak disimpan; ukuran nyata diisi di `params.csv` lalu disalin ke `floodalert_case.scad`.
+- Pintu masuk kerja: `/build-floodalert`, yang mengikuti `AGENTS.md` lalu `docs/QUALITY-BAR.md`.

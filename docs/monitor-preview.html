@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pratinjau Monitor FLOODALERT</title>
+<style>
+:root{color-scheme:dark;background:#0c1015;color:#e8edf2;font:15px system-ui,sans-serif}
+body{max-width:640px;margin:36px auto;padding:0 18px}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:15px;margin:22px 0 8px;color:#93a1af}
+p.sub{color:#93a1af;margin:0 0 18px;font-size:12px}
+.card{background:#161d25;border:1px solid #26313d;border-radius:14px;padding:20px;margin-bottom:14px}
+.state{font-size:30px;font-weight:650;letter-spacing:-.5px}
+.state.on{color:#ff6b6b}.state.off{color:#63d297}.state.fault{color:#ffc857}
+.row{display:flex;justify-content:space-between;border-top:1px solid #26313d;padding:9px 0;font-size:13px}
+.row span:last-child{color:#9fb0c0}
+nav{display:flex;gap:8px;margin-top:18px}
+button{flex:1;background:#1d2833;color:#dce6ef;border:1px solid #2d3b49;border-radius:9px;padding:10px;cursor:pointer;font:inherit}
+button[aria-pressed=true]{background:#2d6cdf;border-color:#2d6cdf;color:#fff}
+.lcd{background:#7e8c6b;color:#1b2416;font-family:monospace;font-size:17px;letter-spacing:1px;padding:14px;border-radius:4px;border:2px solid #3a4632;box-shadow:inset 0 0 12px rgba(0,0,0,.35)}
+.lcd div{height:22px;white-space:pre}
+canvas{width:100%;height:150px;display:block;border-radius:9px;background:#101820}
+pre{white-space:pre-wrap;word-break:break-word;background:#101820;border:1px solid #26313d;border-radius:9px;padding:12px;font-size:11px;color:#b9c7d5;max-height:340px;overflow:auto}
+footer{color:#71808f;font-size:12px;margin-top:18px}
+</style></head><body>
+<h1>Pratinjau Monitor FLOODALERT</h1>
+<p class="sub">Tampilan contoh untuk dokumentasi. Ambang di bawah hanya nilai contoh, bukan hasil kalibrasi.</p>
+
+<h2>Monitor</h2>
+<div class="card">
+<div id="state" class="state off">AMAN</div>
+<div class="row"><span>Sensor</span><span id="raw">-</span></div>
+<div class="row"><span>Tegangan</span><span id="volts">-</span></div>
+<div class="row"><span>LED / buzzer</span><span id="out">-</span></div>
+<div class="row"><span>Daya / energi</span><span id="energy">-</span></div>
+<div class="row"><span>LCD / INA219</span><span id="devices">-</span></div>
+<div class="row"><span>Mode</span><span id="mode">-</span></div>
+<nav>
+<button id="p-aman" onclick="tampil('aman')" aria-pressed="true">AMAN</button>
+<button id="p-bahaya" onclick="tampil('bahaya')" aria-pressed="false">AIR TINGGI!</button>
+<button id="p-gangguan" onclick="tampil('gangguan')" aria-pressed="false">SENSOR?</button>
+</nav>
+</div>
+
+<h2>Pratinjau LCD 16×2</h2>
+<div class="card"><div class="lcd"><div id="lcd1">STATUS: AMAN </div><div id="lcd2">ADC:1210 1.63V</div></div></div>
+
+<h2>Grafik riwayat</h2>
+<div class="card">
+<canvas id="grafik"></canvas>
+<nav>
+<button id="g-aman" onclick="series('aman')" aria-pressed="true">Normal</button>
+<button id="g-bahaya" onclick="series('bahaya')" aria-pressed="false">Bahaya</button>
+<button id="g-gangguan" onclick="series('gangguan')" aria-pressed="false">Gangguan</button>
+</nav>
+</div>
+
+<h2>Kode grafik</h2>
+<div class="card"><pre><code id="kode">Memuat…</code></pre></div>
+<footer>Pratinjau statis: tidak ada permintaan jaringan. Sumber gaya mengikuti INDEX_HTML dan CHART_HTML di firmware.</footer>
+
+<script>
+ const $ = (id) => document.getElementById(id);
+ const CONTOH = { on: 1600, off: 1360 };
+ const DATA = {
+  aman: [1180,1210,1190,1240,1260,1220,1200,1250,1280,1240,1210,1190],
+  bahaya: [1180,1260,1400,1580,1720,1810,1880,1920,1900,1860,1800,1740],
+  gangguan: [1180,1240,1300,8,12,6,10,14,8,11,9,7]
+ };
+ const S = {
+  aman: { teks:'AMAN', kelas:'off', raw:'1210 / 1600-1360 (contoh)', volt:'1,63 V', out:'hijau / senyap', daya:'0 mW / 0,0000 Wh', mode:'auto', lcd1:'STATUS: AMAN ', lcd2:'ADC:1210 1.63V' },
+  bahaya: { teks:'AIR TINGGI!', kelas:'on', raw:'1880 / 1600-1360 (contoh)', volt:'2,47 V', out:'merah / bunyi', daya:'24 mW / 0,0312 Wh', mode:'auto', lcd1:'AIR TINGGI!  ', lcd2:'ADC:1880 2.47V' },
+  gangguan: { teks:'SENSOR?', kelas:'fault', raw:'8 / 1600-1360 (contoh)', volt:'0,15 V', out:'mati / senyap', daya:'0 mW / 0,0000 Wh', mode:'auto', lcd1:'SENSOR?        ', lcd2:'ADC:   8 0.15V' }
+ };
+ function tampil(k) {
+  const s = S[k];
+  $('state').textContent = s.teks;
+  $('state').className = 'state ' + s.kelas;
+  $('raw').textContent = s.raw;
+  $('volts').textContent = s.volt;
+  $('out').textContent = s.out;
+  $('energy').textContent = s.daya;
+  $('devices').textContent = 'ada / 2 perangkat';
+  $('mode').textContent = s.mode;
+  $('lcd1').textContent = s.lcd1;
+  $('lcd2').textContent = s.lcd2;
+  for (const n of ['aman','bahaya','gangguan']) $('p-' + n).setAttribute('aria-pressed', String(n === k));
+ }
+ function drawChart(canvas, values, opt) {
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const pad = 10, plotW = w - 2 * pad, plotH = h - 2 * pad;
+  const max = Math.max(opt.on * 1.15, ...values, 1);
+  const x = (i) => pad + (plotW * i) / Math.max(1, values.length - 1);
+  const y = (v) => pad + plotH - (plotH * v) / max;
+  ctx.strokeStyle = '#26313d'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+   const gy = pad + (plotH * i) / 4;
+   ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(w - pad, gy); ctx.stroke();
+  }
+  ctx.strokeStyle = opt.fault ? '#ffc857' : '#ff6b6b';
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(pad, y(opt.on)); ctx.lineTo(w - pad, y(opt.on)); ctx.stroke();
+  ctx.setLineDash([]);
+  const warna = opt.fault ? '#ffc857' : (Math.max(...values) >= opt.on ? '#ff6b6b' : '#2d6cdf');
+  ctx.beginPath(); ctx.moveTo(x(0), y(values[0]));
+  for (let i = 1; i < values.length; i++) ctx.lineTo(x(i), y(values[i]));
+  ctx.strokeStyle = warna; ctx.lineWidth = 2; ctx.stroke();
+  ctx.lineTo(x(values.length - 1), pad + plotH); ctx.lineTo(x(0), pad + plotH); ctx.closePath();
+  ctx.globalAlpha = 0.16; ctx.fillStyle = warna; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.fillStyle = warna;
+  for (let i = 0; i < values.length; i++) {
+   ctx.beginPath(); ctx.arc(x(i), y(values[i]), 2.5, 0, 6.2832); ctx.fill();
+  }
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#93a1af';
+  ctx.fillText('ADC', pad + 2, pad + 11);
+  ctx.fillText('waktu', w - pad - 34, h - pad - 2);
+ }
+ function series(k) {
+  drawChart($('grafik'), DATA[k], { on: CONTOH.on, fault: k === 'gangguan' });
+  for (const n of ['aman','bahaya','gangguan']) $('g-' + n).setAttribute('aria-pressed', String(n === k));
+ }
+ tampil('aman');
+ series('aman');
+ $('kode').textContent = drawChart.toString();
+</script></body></html>

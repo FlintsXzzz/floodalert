@@ -24,6 +24,37 @@ void test_fa_adc_to_volts(void) {
   TEST_ASSERT_FLOAT_WITHIN(0.0f, 0.0f, faAdcToVolts(0, 3.3f));
 }
 
+// --- calibrated ADC window (informational volts) --------------------------
+void test_fa_adc_to_volts_calibrated(void) {
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.150f, faAdcToVoltsCalibrated(0, 150, 3100));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.100f, faAdcToVoltsCalibrated(4095, 150, 3100));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.150f, faAdcToVoltsCalibrated(-5, 150, 3100));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.100f, faAdcToVoltsCalibrated(5000, 150, 3100));
+  TEST_ASSERT_FLOAT_WITHIN(0.0f, 0.0f, faAdcToVoltsCalibrated(100, 3100, 150));
+}
+
+// --- sensor fault predicate ------------------------------------------------
+void test_fa_sensor_valid(void) {
+  TEST_ASSERT_FALSE(faSensorValid(0));       // rail bawah: kabel putus
+  TEST_ASSERT_FALSE(faSensorValid(8));       // dalam 8 LSB dari rail
+  TEST_ASSERT_TRUE(faSensorValid(9));        // pertama yang masih sah
+  TEST_ASSERT_TRUE(faSensorValid(100));
+  TEST_ASSERT_TRUE(faSensorValid(3995));     // jauh dari rail atas
+  TEST_ASSERT_FALSE(faSensorValid(4087));    // 8 LSB dari rail atas
+  TEST_ASSERT_FALSE(faSensorValid(4095));    // rail atas: konslet
+  TEST_ASSERT_FALSE(faSensorValid(-5));      // clamp ke rail bawah
+  TEST_ASSERT_FALSE(faSensorValid(5000));    // clamp ke rail atas
+}
+
+// --- indikasi AMAN --------------------------------------------------------
+void test_fa_green_allowed(void) {
+  TEST_ASSERT_TRUE(faGreenAllowed(false, false, false));
+  TEST_ASSERT_FALSE(faGreenAllowed(false, false, true));   // sensor fault
+  TEST_ASSERT_FALSE(faGreenAllowed(true, false, false));   // basah
+  TEST_ASSERT_FALSE(faGreenAllowed(false, true, false));   // alarm aktif
+  TEST_ASSERT_FALSE(faGreenAllowed(true, true, true));     // jenuh + bahaya
+}
+
 // --- sensor polarity ------------------------------------------------------
 void test_fa_apply_sensor_polarity(void) {
   TEST_ASSERT_EQUAL_INT(100, faApplySensorPolarity(100, false));
@@ -153,6 +184,9 @@ int main() {
   RUN_TEST(test_fa_clamp_adc);
   RUN_TEST(test_fa_median5);
   RUN_TEST(test_fa_adc_to_volts);
+  RUN_TEST(test_fa_adc_to_volts_calibrated);
+  RUN_TEST(test_fa_sensor_valid);
+  RUN_TEST(test_fa_green_allowed);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);
   RUN_TEST(test_fa_valid_threshold);

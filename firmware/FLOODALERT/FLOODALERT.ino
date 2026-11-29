@@ -51,6 +51,9 @@ static const uint8_t LCD_ADDR_ALT = 0x3F;
 static const uint8_t INA_ADDR = 0x40;
 
 static const unsigned long SENSOR_SAMPLE_MS = 500UL;
+// Sub-sampel ADC diambil setiap 5 ms, bukan berturut-turut dalam mikrodetik,
+// sehingga jendela median 5 sampel membentang ~25 ms. Tanpa delay() di loop().
+static const unsigned long ADC_SUBSAMPLE_MS = 5UL;
 static const unsigned long POWER_SAMPLE_MS = 1000UL;
 static const unsigned long LCD_REFRESH_MS = 1000UL;
 static const unsigned long SAVE_MS = 60000UL;
@@ -80,7 +83,7 @@ h1{font-size:20px;margin:0 0 4px}
 p.sub{color:#93a1af;margin:0 0 24px;font-size:13px}
 .card{background:#161d25;border:1px solid #26313d;border-radius:14px;padding:20px}
 .state{font-size:30px;font-weight:650;letter-spacing:-.5px}
-.state.on{color:#ff6b6b}.state.off{color:#63d297}
+.state.on{color:#ff6b6b}.state.off{color:#63d297}.state.fault{color:#ffc857}
 .row{display:flex;justify-content:space-between;border-top:1px solid #26313d;padding:9px 0;font-size:13px}
 .row span:last-child{color:#9fb0c0}
 nav{display:flex;gap:8px;margin-top:18px}
@@ -102,13 +105,14 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
 <button id="m-silent" onclick="act('silent')">Senyap</button>
 <button id="m-test" onclick="act('test')">Uji</button>
 </nav></div>
-<footer>Data diukur dari INA219 bila terpasang. Enroll token: /?t=&lt;token&gt;</footer>
+<footer>Data diukur dari INA219 bila terpasang. Enroll: kirim POST ke / dengan field t=&lt;token&gt;</footer>
 <script>
  const $ = (id) => document.getElementById(id);
  function paint(s) {
   const on = !!s.alarm;
-  $('state').textContent = on ? 'AIR TINGGI!' : 'AMAN';
-  $('state').className = 'state ' + (on ? 'on' : 'off');
+  const fault = !!s.sensor_fault;
+  $('state').textContent = on ? 'AIR TINGGI!' : (fault ? 'SENSOR?' : 'AMAN');
+  $('state').className = 'state ' + (fault ? 'fault' : (on ? 'on' : 'off'));
   $('raw').textContent = s.sensor_raw + ' / ' + s.sensor_on + '-' + s.sensor_off;
   $('volts').textContent = Number(s.sensor_v).toFixed(2) + ' V';
   $('out').textContent = (s.led ? 'merah' : 'hijau') + ' / ' + (s.buzzer ? 'bunyi' : 'senyap');
@@ -144,6 +148,7 @@ p.sub{color:#93a1af;margin:0 0 18px;font-size:12px}
 .bar{height:9px;background:#1d2833;border-radius:9px;overflow:hidden;margin:6px 0 12px}
 .bar i{display:block;height:100%;background:#2d6cdf;border-radius:9px}
 .hot{background:#ff6b6b}
+.fault{color:#ffc857}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th,td{text-align:left;padding:5px 4px;border-bottom:1px solid #26313d}
 th{color:#93a1af;font-weight:500}
@@ -177,8 +182,10 @@ a{color:#7aa7ff;font-size:12px}
   $('raw').textContent = s.sensor_raw + ' / ' + s.sensor_on + '-' + s.sensor_off;
   const pct = Math.max(0, Math.min(100, 100 * s.sensor_raw / Math.max(1, s.sensor_on)));
   $('rawbar').style.width = pct + '%';
-  $('rawbar').className = s.alarm ? 'hot' : '';
-  $('state').textContent = s.alarm ? 'AIR TINGGI!' : 'AMAN';
+  const fault = !!s.sensor_fault;
+  $('rawbar').className = fault ? 'fault' : (s.alarm ? 'hot' : '');
+  $('state').className = fault ? 'fault' : '';
+  $('state').textContent = s.alarm ? 'AIR TINGGI!' : (fault ? 'SENSOR?' : 'AMAN');
   $('power').textContent = s.p_mw.toFixed(0) + ' mW';
   $('energy').textContent = s.e_wh.toFixed(4) + ' Wh';
   $('mode').textContent = s.mode;
@@ -224,6 +231,9 @@ static int mode = FA_MODE_AUTO;
 
 static int raw = 0;
 static float volts = 0.0f;
+// Mulai dalam keadaan curiga: sebelum sampel pertama tiba, jangan tampilkan
+// "AMAN" sebagai keadaan terverifikasi.
+static bool sensorFault = true;
 static bool wet = false;
 static bool alarmOn = false;
 static bool redOn = false;
@@ -250,6 +260,14 @@ static HistSample hist[HIST_LEN];
 static int histHead = 0;
 static int histCount = 0;
 
+// Bayangan nilai NVS: tulis hanya jika benar-benar berubah (pakai dirty check).
+static uint32_t persistedEWh = 0;
+static int persistedOn = SENSOR_ON_EXAMPLE;
+static int persistedOff = SENSOR_OFF_EXAMPLE;
+static int persistedDelay = DELAY_DEFAULT_S;
+static int persistedMode = FA_MODE_AUTO;
+
+static unsigned long lastSubMs = 0;
 static unsigned long lastSensorMs = 0;
 static unsigned long lastPowerMs = 0;
 static unsigned long lastLcdMs = 0;
@@ -319,6 +337,7 @@ static void sendHeaders() {
                     "default-src 'none'; style-src 'unsafe-inline'; "
                     "script-src 'unsafe-inline'; connect-src 'self'");
   server.sendHeader("X-Content-Type-Options", "nosniff");
+  server.sendHeader("Referrer-Policy", "no-referrer");
   server.sendHeader("Cache-Control", "no-store");
 }
 
@@ -349,15 +368,44 @@ static bool actionAllowed() {
 }
 
 static void persistState() {
-  prefs.putUInt("e_wh", (uint32_t)(energyWh * 1000.0));
-  prefs.putInt("sensor_on", sensorOn);
-  prefs.putInt("sensor_off", sensorOff);
-  prefs.putInt("delay_s", delayS);
-  prefs.putInt("mode", mode);
+  const uint32_t ewh = (uint32_t)(energyWh * 1000.0);
+  if (ewh != persistedEWh) {
+    prefs.putUInt("e_wh", ewh);
+    persistedEWh = ewh;
+  }
+  if (sensorOn != persistedOn) {
+    prefs.putInt("sensor_on", sensorOn);
+    persistedOn = sensorOn;
+  }
+  if (sensorOff != persistedOff) {
+    prefs.putInt("sensor_off", sensorOff);
+    persistedOff = sensorOff;
+  }
+  if (delayS != persistedDelay) {
+    prefs.putInt("delay_s", delayS);
+    persistedDelay = delayS;
+  }
+  if (mode != persistedMode) {
+    prefs.putInt("mode", mode);
+    persistedMode = mode;
+  }
 }
 
 static void handleRoot() {
-  if (server.hasArg("t")) {
+  // Enrolmen hanya lewat POST: token dikirim di badan request, bukan di URL,
+  // sehingga tidak tertinggal di riwayat peramban maupun Referer.
+  if (server.method() == HTTP_POST && server.hasArg("t")) {
+    // Pertahanan tambahan: bila browser mengirim Origin, harus cocok dengan Host.
+    // curl tidak mengirim Origin, jadi enrolmen lewat baris perintah tetap jalan.
+    if (server.hasHeader("Origin")) {
+      const String origin = server.header("Origin");
+      const String host = server.header("Host");
+      if (host.length() == 0 || !origin.endsWith(host)) {
+        sendHeaders();
+        server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
+        return;
+      }
+    }
     const String presented = server.arg("t");
     if (faValidCookieValue(presented.c_str(), 64) &&
         faTokenEquals(presented.c_str(), tokenValue)) {
@@ -376,25 +424,28 @@ static void handleRoot() {
   server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
 }
 
-// 22 kunci FLOODALERT, dipakai bersama HTTP dan (Task 4) MQTT.
+// 23 kunci FLOODALERT: 22 kunci kontrak ditambah penanda fault sensor.
 static void buildStatusJson(char *buf, size_t size) {
   snprintf(buf, size,
       "{\"sensor_raw\":%d,\"sensor_v\":%.3f,\"wet\":%s,\"alarm\":%s,"
-      "\"led\":%s,\"buzzer\":%s,\"sensor_on\":%d,\"sensor_off\":%d,"
+      "\"sensor_fault\":%s,\"led\":%s,\"buzzer\":%s,"
+      "\"sensor_on\":%d,\"sensor_off\":%d,"
       "\"lcd\":%s,\"lcd_addr\":\"0x%02X\",\"uptime_s\":%lu,"
       "\"e_wh\":%.6f,\"p_mw\":%.1f,\"mode\":\"%s\",\"delay_s\":%d,"
       "\"boot_phase\":\"%s\",\"i2c_devices\":%d,\"wifi_state\":\"%s\","
       "\"token_required\":%s,\"ota_enabled\":%s,\"mqtt_enabled\":%s,"
       "\"hist_len\":%d}",
-      raw, volts, onOff(wet), onOff(alarmOn), onOff(redOn), onOff(buzzerOn),
-      sensorOn, sensorOff, onOff(lcdOk), lcdAddr,
+      raw, volts, onOff(wet), onOff(alarmOn), onOff(sensorFault),
+      onOff(redOn), onOff(buzzerOn), sensorOn, sensorOff,
+      onOff(lcdOk), lcdAddr,
       millis() / 1000UL, energyWh, milliWatt, faModeKeyFor(mode), delayS,
       bootKey(), i2cDevices, netKey(), "true", onOff(otaEnabled),
       onOff(mqttEnabled), histCount);
 }
 
-// MQTT memakai 22 kunci yang sama plus empat alias yang dibutuhkan entitas
-// discovery. HTTP /api/status tetap 22 kunci persis seperti kontrak.
+// MQTT memakai 23 kunci yang sama plus empat alias untuk entitas discovery.
+// sensor_fault sudah termasuk di 23 kunci dasar, jadi tidak diulang di sini.
+// HTTP /api/status tetap 23 kunci persis seperti kontrak.
 #if defined(FLOODALERT_ENABLE_MQTT)
 static void buildMqttStatusJson(char *buf, size_t size) {
   buildStatusJson(buf, size);
@@ -550,19 +601,17 @@ static int scanI2C() {
   return found;
 }
 
+// Sub-sampel dikumpulkan di loop() setiap ADC_SUBSAMPLE_MS; di sini hanya
+// median dan pengambilan keputusan. Tidak ada lima analogRead() berturut-turut.
 static void sampleSensor() {
-  int samples[5];
-  for (int i = 0; i < 5; ++i) {
-    samples[i] = faApplySensorPolarity(analogRead(PIN_SENSOR),
-                                       FLOODALERT_SENSOR_INVERT);
-  }
-  adcWindow[adcIndex] = samples[4];
-  adcIndex = (adcIndex + 1) % 5;
-  if (adcCount < 5) ++adcCount;
   raw = faMedian5(adcWindow, adcCount);
-  volts = faAdcToVolts(raw, 3.3f);
+  volts = faAdcToVoltsCalibrated(raw, FA_ADC_MIN_MV, FA_ADC_MAX_MV);
 
   const unsigned long now = millis();
+  sensorFault = !faSensorValid(raw);
+  // Keputusan bahaya tetap dihitung dari ambang, termasuk saat bacaan berada di
+  // tepi rentang: air tinggi yang jenuh boleh menyalakan buzzer. Yang ditekan
+  // hanya indikasi AMAN saat gangguan, bukan keluaran peringatan.
   const bool nextWet = faWetDecision(raw, sensorOn, sensorOff, wet);
   wet = nextWet;
   if (wet) lastWetMs = now;
@@ -572,6 +621,7 @@ static void sampleSensor() {
     alarmOn = false;
   }
   faBuzzerLevel(wet, alarmOn, mode, redOn, greenOn, buzzerOn);
+  if (!faGreenAllowed(wet, alarmOn, sensorFault)) greenOn = false;
   digitalWrite(PIN_LED_RED, redOn ? HIGH : LOW);
   digitalWrite(PIN_LED_GREEN, greenOn ? HIGH : LOW);
   digitalWrite(PIN_BUZZER, buzzerOn ? HIGH : LOW);
@@ -597,7 +647,8 @@ static void samplePower(unsigned long dtMs) {
 static void refreshLcd() {
   if (!lcdOk || !lcd) return;
   lcd->setCursor(0, 0);
-  lcd->print(alarmOn ? F("AIR TINGGI!  ") : F("STATUS: AMAN "));
+  lcd->print(alarmOn ? F("AIR TINGGI!  ")
+                     : (sensorFault ? F("SENSOR?        ") : F("STATUS: AMAN ")));
   char line[17];
   snprintf(line, sizeof(line), "ADC:%4d %4.2fV", raw, volts);
   lcd->setCursor(0, 1);
@@ -622,7 +673,8 @@ void setup() {
   faFormatMacToken(mac, tokenValue, sizeof(tokenValue));
 #endif
   Serial.print("Token dashboard: "); Serial.println(tokenValue);
-  Serial.print("Enroll: http://floodalert.local/?t="); Serial.println(tokenValue);
+  Serial.print("Enroll: curl -d t="); Serial.print(tokenValue);
+  Serial.println(" http://floodalert.local/");
 
   prefs.begin("floodalert", false);
   sensorOn = prefs.getInt("sensor_on", SENSOR_ON_EXAMPLE);
@@ -636,6 +688,13 @@ void setup() {
   const int savedMode = prefs.getInt("mode", FA_MODE_AUTO);
   mode = (savedMode >= 0 && savedMode < FA_MODE_COUNT) ? savedMode : FA_MODE_AUTO;
   energyWh = (double)prefs.getUInt("e_wh", 0) / 1000.0;
+
+  // Bayang nilai tersimpan: persistState() hanya menulis kunci yang berubah.
+  persistedOn = sensorOn;
+  persistedOff = sensorOff;
+  persistedDelay = delayS;
+  persistedMode = mode;
+  persistedEWh = (uint32_t)(energyWh * 1000.0);
 
   bootPhase = BOOT_WIFI;
   if (strlen(FLOODALERT_SSID) > 0) {
@@ -716,6 +775,16 @@ void loop() {
     } else if (now >= netDeadlineMs) {
       startAccessPoint();
     }
+  }
+
+  // Kumpulkan sub-sampel terpisah dalam waktu (bukan lima bacaan seketika)
+  // agar median benar-benar menekan gangguan jaringan; loop() tetap non-blok.
+  if (now - lastSubMs >= ADC_SUBSAMPLE_MS) {
+    lastSubMs = now;
+    adcWindow[adcIndex] =
+        faApplySensorPolarity(analogRead(PIN_SENSOR), FLOODALERT_SENSOR_INVERT);
+    adcIndex = (adcIndex + 1) % 5;
+    if (adcCount < 5) ++adcCount;
   }
 
   if (now - lastSensorMs >= SENSOR_SAMPLE_MS) {
