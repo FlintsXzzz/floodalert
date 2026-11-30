@@ -65,6 +65,15 @@ test('batas PROGMEM dan urutan literal terjaga', () => {
   assert.ok(indexAt >= 0 && chartAt > indexAt, 'INDEX_HTML harus literal pertama');
 });
 
+test('web_ui.h bebas telemetri daya dan CHART_HTML memakai kolom sensor', () => {
+  assert.doesNotMatch(webui, /p_mw|e_wh|INA219/,
+    'web_ui.h tidak boleh memuat telemetri daya/energi');
+  const chart = webui.slice(webui.indexOf('CHART_HTML[] PROGMEM = R"slx('));
+  for (const field of ['x.raw', 'x.v', 'x.wet']) {
+    assert.ok(chart.includes(field), `CHART_HTML harus memakai ${field}`);
+  }
+});
+
 test('loop() tidak memakai delay()', () => {
   const at = ino.indexOf('void loop()');
   assert.ok(at >= 0, 'loop() tidak ditemukan');

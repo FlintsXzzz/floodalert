@@ -31,8 +31,7 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
 <div class="row"><span>Sensor</span><span id="raw">-</span></div>
 <div class="row"><span>Tegangan</span><span id="volts">-</span></div>
 <div class="row"><span>LED / buzzer</span><span id="out">-</span></div>
-<div class="row"><span>Daya / energi</span><span id="energy">-</span></div>
-<div class="row"><span>LCD / INA219</span><span id="devices">-</span></div>
+<div class="row"><span>LCD / I2C</span><span id="devices">-</span></div>
 <div class="row"><span>Mode</span><span id="mode">-</span></div>
 <nav>
 <button id="p-aman" onclick="tampil('aman')" aria-pressed="true">AMAN</button>
@@ -67,9 +66,9 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
   gangguan: [1180,1240,1300,8,12,6,10,14,8,11,9,7]
  };
  const S = {
-  aman: { teks:'AMAN', kelas:'off', raw:'1210 / 1600-1360 (contoh)', volt:'1,63 V', out:'hijau / senyap', daya:'0 mW / 0,0000 Wh', mode:'auto', lcd1:'STATUS: AMAN ', lcd2:'ADC:1210 1.63V' },
-  bahaya: { teks:'AIR TINGGI!', kelas:'on', raw:'1880 / 1600-1360 (contoh)', volt:'2,47 V', out:'merah / bunyi', daya:'24 mW / 0,0312 Wh', mode:'auto', lcd1:'AIR TINGGI!  ', lcd2:'ADC:1880 2.47V' },
-  gangguan: { teks:'SENSOR?', kelas:'fault', raw:'8 / 1600-1360 (contoh)', volt:'0,15 V', out:'mati / senyap', daya:'0 mW / 0,0000 Wh', mode:'auto', lcd1:'SENSOR?        ', lcd2:'ADC:   8 0.15V' }
+  aman: { teks:'AMAN', kelas:'off', raw:'1210 / 1600-1360 (contoh)', volt:'1,63 V', out:'hijau / senyap', mode:'auto', lcd1:'STATUS: AMAN ', lcd2:'ADC:1210 1.63V' },
+  bahaya: { teks:'AIR TINGGI!', kelas:'on', raw:'1880 / 1600-1360 (contoh)', volt:'2,47 V', out:'merah / bunyi', mode:'auto', lcd1:'AIR TINGGI!  ', lcd2:'ADC:1880 2.47V' },
+  gangguan: { teks:'SENSOR?', kelas:'fault', raw:'8 / 1600-1360 (contoh)', volt:'0,15 V', out:'mati / senyap', mode:'auto', lcd1:'SENSOR?        ', lcd2:'ADC:   8 0.15V' }
  };
  function tampil(k) {
   const s = S[k];
@@ -78,7 +77,6 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
   $('raw').textContent = s.raw;
   $('volts').textContent = s.volt;
   $('out').textContent = s.out;
-  $('energy').textContent = s.daya;
   $('devices').textContent = 'ada / 2 perangkat';
   $('mode').textContent = s.mode;
   $('lcd1').textContent = s.lcd1;
