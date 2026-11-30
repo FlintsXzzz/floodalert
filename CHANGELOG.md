@@ -4,21 +4,19 @@ Semua perubahan penting pada FLOODALERT dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/),
 dan proyek memakai [Semantic Versioning](https://semver.org/lang/id/).
 
-## [Unreleased] - 2026-11-29
+## [Unreleased]
 
 ### Diubah
 - Migrasi LCD 16×2 → 2004 (20×4) pada firmware (konstruktor, empat baris, buffer 21 karakter), dokumentasi, enclosure, dan proposal.
 - Registrasi header HTTP sebelum `server.begin()`; validasi Origin eksak via `faOriginAllowed()`; penulisan konfigurasi/override hanya POST.
-- Startup aman: LED hijau LOW sampai sensor divalidasi; `p_mw = -1` bila INA219 tidak tersedia.
+- Startup aman: LED hijau LOW sampai sensor divalidasi.
+- INA219 dan seluruh telemetri daya/energi dihapus dari firmware, riwayat, ekspor CSV, dashboard, dan katalog MQTT. `/api/status` turun ke 20 kunci, discovery Home Assistant menjadi 7 entitas, riwayat menjadi `t,raw,v,wet`, dan baris keempat LCD menampilkan mode aktif.
 - Pemindaian I²C mencetak alamat terdeteksi ke Serial Monitor.
 - Tes native ditambah untuk `faOriginAllowed()` dan `faPadRow()` (16 tes total).
 
 ### Tidak diubah
-- Batas alarm tunggal, histeresis 10–20%, pin map, 23 kunci status, dan batas PROGMEM.
+- Batas alarm tunggal, histeresis 10–20%, pin map, 20 kunci status, dan batas PROGMEM.
 - Hardware gate tetap PENDING; tidak ada pengukuran fisik yang diklaim selesai.
-
-
-## [Unreleased]
 
 ### Fixed
 

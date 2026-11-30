@@ -9,9 +9,10 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-const SKIP_DIRS = new Set(['.git', '.pio', '.superpowers', 'node_modules', 'superpowers', '.github']);
+const SKIP_DIRS = new Set(['.git', '.pio', '.superpowers', 'node_modules', 'superpowers', '.github', '.ruff_cache', '.opencode']);
 const SKIP_FILES = new Set(['CHANGELOG.md']);
 const TEXT_EXT = new Set(['.md', '.ino', '.h', '.hpp', '.cpp', '.ini', '.js', '.yml', '.yaml', '.csv', '.scad', '.txt', '.example']);
+const ALLOWED_EXTLESS = new Set(['.gitignore', 'LICENSE']);
 const LEGACY = /\b(?:LDR|PIR|MOSFET|OLED|BH1750)\b|SLX_|smartlux/gi;
 
 function* sourceFiles(dir = root) {
@@ -22,7 +23,7 @@ function* sourceFiles(dir = root) {
       if (full === path.join(root, 'tests', 'repo')) continue;
       yield* sourceFiles(full);
     } else if (entry.isFile() && !SKIP_FILES.has(entry.name) &&
-               TEXT_EXT.has(path.extname(entry.name))) {
+               (TEXT_EXT.has(path.extname(entry.name)) || ALLOWED_EXTLESS.has(entry.name))) {
       yield full;
     }
   }
@@ -64,4 +65,17 @@ test('QUALITY-BAR.md memuat enam perintah verifikasi', () => {
   ]) {
     assert.ok(bar.includes(command), `Perintah verifikasi hilang: ${command}`);
   }
+});
+
+test('dokumen mengikuti kontrak status 20 kunci dan MQTT 7 entitas', () => {
+  const agents = read('AGENTS.md');
+  assert.match(agents, /20 kunci/, 'AGENTS.md harus menyebut 20 kunci status');
+  assert.match(agents, /7 entitas/, 'AGENTS.md harus menyebut 7 entitas MQTT');
+  for (const key of ['sensor_on', 'sensor_off', 'delay_s', 'mode']) {
+    assert.ok(agents.includes(key), `AGENTS.md harus menyebut kunci NVS ${key}`);
+  }
+  const bar = read('docs/QUALITY-BAR.md');
+  assert.match(bar, /20 kunci/, 'QUALITY-BAR.md harus menyebut 20 kunci status');
+  assert.match(bar, /7 entitas/, 'QUALITY-BAR.md harus menyebut 7 entitas MQTT');
+  assert.match(bar, /t,raw,v,wet/, 'QUALITY-BAR.md harus mendokumentasikan kolom riwayat');
 });

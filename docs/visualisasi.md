@@ -31,16 +31,12 @@ flowchart TD
  K -- tidak --> M{"alarmOn dan jeda habis?"}
  M -- ya --> N["alarmOn = false"]
  M -- tidak --> O["alarmOn dipertahankan"]
- L --> P["faBuzzerLevel(wet, alarmOn, mode)"]
+ L --> P["faOutputPolicy(wet, alarmOn, mode, sensorFault)"]
  N --> P
  O --> P
- P --> Q{"faGreenAllowed(wet, alarmOn, sensorFault)?"}
- Q -- tidak --> R["greenOn = false"]
- Q -- ya --> S["greenOn dari faBuzzerLevel"]
- R --> T["tulis GPIO26/27/25"]
- S --> T
+ P --> T["tulis GPIO26/27/25"]
  T --> U["LCD: AIR TINGGI! lebih utama, lalu SENSOR?, lalu STATUS: AMAN"]
- U --> V["status JSON 23 kunci termasuk sensor_fault"]
+ U --> V["status JSON 20 kunci termasuk sensor_fault"]
 ```
 
 Catatan penting: gangguan sensor **tidak** mematikan keputusan bahaya. Bacaan
@@ -60,7 +56,7 @@ sequenceDiagram
  ADC-->>L: adcWindow[5] terisi bertahap
  L->>S: tiap 500 ms — median + validitas + histeresis
  S-->>O: GPIO26/27/25 diperbarui
- L->>O: tiap 1000 ms — refresh LCD dan sampel daya
+ L->>O: tiap 1000 ms — refresh LCD dan sampel riwayat
  L->>L: tiap 60000 ms — persistState jika ada perubahan
 ```
 
@@ -145,6 +141,6 @@ drawChart(document.getElementById('grafik'),
 | 0 | `FLOODALERT SYSTEM` | Judul tetap |
 | 1 | `STATUS: AMAN` / `AIR TINGGI!` / `SENSOR?` | Status + diagnostik sensor, bukan level ketiga |
 | 2 | `ADC: 1763  V:1.98` | Nilai mentah ADC dan tegangan kalibrasi (informasi) |
-| 3 | `INA:5.02V   87mA` / `INA: TIDAK ADA` | Membedakan modul tidak ada dari daya nol |
+| 3 | `MODE:auto` | Mode kerja aktif (auto / senyap / uji) |
 
 Setiap baris di-padding sampai 20 karakter dengan `faPadRow()` agar tidak ada karakter sisa saat teks lebih pendek.
