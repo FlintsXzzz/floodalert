@@ -40,9 +40,9 @@ static void mqttInit(const char *node) {
   }
   snprintf(faMqttNode, sizeof(faMqttNode), "%s", node);
   snprintf(faMqttClientId, sizeof(faMqttClientId), "floodalert-%s", node);
-  faMqttTopic(FA_MQTT_TELE, node, nullptr, faMqttTeleTopic,
+  faMqttTopic(FA_MQTT_TELE, node, node, nullptr, faMqttTeleTopic,
               sizeof(faMqttTeleTopic));
-  faMqttTopic(FA_MQTT_LWT, node, nullptr, faMqttWillTopic,
+  faMqttTopic(FA_MQTT_LWT, node, node, nullptr, faMqttWillTopic,
               sizeof(faMqttWillTopic));
   faMqttClient.setServer(FA_MQTT_BROKER, 1883);
   faMqttClient.setBufferSize(FA_MQTT_BUFFER_SIZE);
@@ -55,13 +55,17 @@ static void faMqttAnnounce() {
   const FaMqttEntity *entities = faMqttEntities(&count);
   char topic[128];
   char config[1024];
+  int failures = 0;
   for (size_t i = 0; i < count; ++i) {
-    if (!faMqttTopic(FA_MQTT_DISCOVERY, faMqttNode, entities[i].id,
-                     topic, sizeof(topic))) continue;
+    if (!faMqttTopic(FA_MQTT_DISCOVERY, faMqttNode, entities[i].id, entities[i].component, topic, sizeof(topic))) continue;
     const size_t len = faBuildDiscoveryConfig(&entities[i], faMqttNode,
                                               config, sizeof(config));
-    if (len == 0) continue;
-    faMqttClient.publish(topic, config, true);
+    if (len == 0) { ++failures; continue; }
+    if (!faMqttClient.publish(topic, config, true)) ++failures;
+  }
+  if (failures > 0) {
+    Serial.print("MQTT: "); Serial.print(failures);
+    Serial.println(" konfigurasi discovery gagal dikirim");
   }
   Serial.print("MQTT: "); Serial.print(count);
   Serial.println(" konfigurasi discovery dikirim");
@@ -97,8 +101,9 @@ static void mqttLoop() {
   if (now - faMqttLastPublishMs >= FA_MQTT_PUBLISH_MS) {
     faMqttLastPublishMs = now;
     static char payload[1400];
-    buildMqttStatusJson(payload, sizeof(payload));
-    faMqttClient.publish(faMqttTeleTopic, payload);
+    if (buildStatusJson(payload, sizeof(payload), true)) {
+      faMqttClient.publish(faMqttTeleTopic, payload);
+    }
   }
   faMqttClient.loop();
 }

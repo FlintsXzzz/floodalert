@@ -10,8 +10,8 @@ setiap pembacaan di proposal Lampiran 1–3 sebelum menentukan ambang akhir.
    paralel 16 pin adalah **gate stop** — jangan membuat variasi firmware kedua.
 2. Ukur tegangan SDA dan SCL terhadap GND. Pull-up 5 V harus diturunkan ke
    ≤3,6 V (adapter 3,3 V, lepas pull-up 5 V, atau penggeser level).
-3. Pindai alamat I²C dari Serial Monitor. Catat alamat LCD (umumnya 0x27/0x3F)
-   dan alamat INA219 (0x40). Alamat tidak boleh bentrok.
+3. Pindai alamat I²C dari Serial Monitor. Catat alamat LCD (umumnya 0x27/0x3F).
+   Alamat tidak boleh bentrok.
 
 ## 2. Kalibrasi ambang air dan histeresis
 
@@ -35,19 +35,15 @@ Jangan menentukan ambang dari `sensor_v`; tetap pakai pembacaan mentah.
 Bacaan yang menempel pada rail ADC (≈0 atau ≈4095) ditandai `sensor_fault`
 dan ditampilkan sebagai `SENSOR?`, bukan `AMAN`.
 
-## 3. Pemeriksaan INA219
+## 3. Pengukuran daya dan energi dengan multimeter
 
-1. Pastikan modul terpasang high-side: VIN+ ke sisi sumber 5 V, VIN− ke sisi
-   beban (ESP32/sensor/LED/buzzer), GND disatukan, SDA/SCL berbagi dengan LCD.
-2. Kalibrasi memakai shunt 0,1 Ω dan rentang 32 V/2 A.
-3. Uji nol: tanpa beban, arus yang dilaporkan harus mendekati 0 mA. Uji beban
-   tahap: bandingkan tegangan dan arus INA219 dengan multimeter; catat selisih.
-   Jika modul tidak terdeteksi, firmware tetap berjalan dengan daya terbaca nol
-   dan pesan di Serial; catat pembacaan multimeter manual di Lampiran 3.
-4. Catat daya `P = V × I` dengan V dalam volt dan I dalam ampere, serta energi
-   `E = Σ P·Δt/3600` (Wh) dengan Δt dalam detik. Kabel USB
-   pemrograman harus diputus agar hanya satu sumber 5 V yang aktif.
-5. Bandingkan energi pada kondisi normal dengan kondisi alarm yang dinyalakan
+1. Ukur tegangan sumber dan arus rangkaian dengan multimeter pada kondisi normal
+   dan kondisi bahaya. Voltmeter dipasang paralel, amperemeter seri.
+2. Catat daya `P = V × I` dengan V dalam volt dan I dalam ampere, serta energi
+   `E = Σ P·Δt/3600` (Wh) dengan Δt dalam detik.
+3. Kabel USB pemrograman harus diputus saat mengukur agar hanya satu sumber 5 V
+   yang aktif.
+4. Bandingkan energi pada kondisi normal dengan kondisi alarm yang dinyalakan
    terus sebagai baseline penghematan relatif.
 
 ## 4. Indikator, buzzer, dan waktu respons
@@ -68,7 +64,6 @@ dan ditampilkan sebagai `SENSOR?`, bukan `AMAN`.
 | Sumber daya | Satu jalur 5 V; USB diputus saat ukur | \[Isi\] |
 | Buzzer | Polaritas sesuai modul | \[Isi\] |
 | Ambang | `SENSOR_ON`/`SENSOR_OFF`, gap 10–20% | \[Isi\] |
-| INA219 | Uji nol + beban diketahui vs multimeter | \[Isi\] |
 | Waktu respons | Lima kali naik-turun | \[Isi\] |
 
 Kompilasi yang lolos bukan bukti fisik; semua checklist di atas wajib diisi
@@ -80,7 +75,7 @@ Sebelum merangkai, periksa bagian belakang LCD: pastikan modul bertanda 2004 dan
 
 1. Hubungkan SDA → GPIO21 dan SCL → GPIO22.
 2. Ukur tegangan SDA dan SCL terhadap GND saat bus aktif; keduanya wajib ≤3,6 V. Jika backpack menarik ke 5 V, gunakan penggeser level I²C bidirectional atau susunan 3,3 V terverifikasi. Jangan membuang pull-up berdasarkan dugaan.
-3. Nyalakan ESP32 dan baca Serial Monitor: firmware mencetak `Scan I2C:` diikuti alamat yang terdeteksi. LCD umum di 0x27 atau 0x3F; INA219 di 0x40 dan tidak boleh dipilih sebagai LCD.
+3. Nyalakan ESP32 dan baca Serial Monitor: firmware mencetak `Scan I2C:` diikuti alamat yang terdeteksi. LCD umum di 0x27 atau 0x3F.
 4. Catat alamat LCD hasil pemindaian ke tabel pengukuran. Status ini tetap PENDING sampai dicatat dari perangkat nyata.
 
 Nilai `SENSOR_ON`/`SENSOR_OFF` tidak boleh diambil dari tegangan hasil konversi ADC; keduanya berasal dari pengukuran basah/kering pada prosedur di atas.

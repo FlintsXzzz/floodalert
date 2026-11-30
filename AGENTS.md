@@ -2,7 +2,7 @@
 
 ## Apa repositori ini
 
-Proposal Ujian Praktik Fisika Kelompok 2 (SMAN Cahaya Madani Banten Boarding School, 2026/2027) untuk alat peraga peringatan ketinggian air: sensor konduktivitas di GPIO34, ESP32 DevKit, LCD 2004 (20×4) I²C, LED merah/hijau, buzzer, dan INA219. Repositori sudah pada keselarasan penuh 0.2.0 — proposal, firmware, tes, CI, enclosure, dan dokumentasi — jadi tidak ada tahap yang "akan lahir" lagi; perubahan berikutnya memperbaiki yang sudah ada.
+Proposal Ujian Praktik Fisika Kelompok 2 (SMAN Cahaya Madani Banten Boarding School, 2026/2027) untuk alat peraga peringatan ketinggian air: sensor konduktivitas di GPIO34, ESP32 DevKit, LCD 2004 (20×4) I²C, LED merah/hijau, dan buzzer. Repositori sudah pada keselarasan penuh 0.2.0 — proposal, firmware, tes, CI, enclosure, dan dokumentasi — jadi tidak ada tahap yang "akan lahir" lagi; perubahan berikutnya memperbaiki yang sudah ada.
 
 Sumber kebenaran: `proposal_FLOODALERT_Kelompok_2.md` (dokumen), `firmware/FLOODALERT/` (perilaku), `tests/repo/*.test.js` (kontrak yang ditegakkan), `docs/QUALITY-BAR.md` (definisi selesai).
 
@@ -27,29 +27,29 @@ node --test tests/repo/*.test.js
 ## Jebakan yang mudah terlewat
 
 - `tests/repo/hygiene.test.js` memindai hampir semua berkas teks (kecuali `.github`, `.pio`, `CHANGELOG.md`, `tests/repo`) dan menolak nama komponen proyek pendahulu serta `batasAir = 1500` tanpa penanda "bukan nilai final". Jangan menyebut nama proyek lama itu di dokumen mana pun — daftar token ada di tes, bukan di sini.
-- `tests/repo/firmware.test.js` mengunci: `/api/status` tepat 23 kunci (termasuk `sensor_fault`), peta pin, kunci NVS (`e_wh`, `sensor_on`, `sensor_off`, `delay_s`, `mode`), `loop()` tanpa `delay()`, `ACTION_GATE_MS = 300UL`, dan dua literal `R"slx(...)"` dengan batas 8192 B (`INDEX_HTML`, harus literal pertama) dan 4096 B (`CHART_HTML`). Menambah field status atau HTML berarti memperbarui tes.
+- `tests/repo/firmware.test.js` mengunci: `/api/status` tepat 20 kunci (termasuk `sensor_fault`), peta pin, kunci NVS (`sensor_on`, `sensor_off`, `delay_s`, `mode`), `loop()` tanpa `delay()`, `ACTION_GATE_MS = 300UL`, dan dua literal `R"slx(...)"` dengan batas 8192 B (`INDEX_HTML`, harus literal pertama) dan 4096 B (`CHART_HTML`). Menambah field status atau HTML berarti memperbarui tes.
 - Baris `function` di dalam HTML/JS sengaja diindentasi **satu spasi** agar `ino2cpp` PlatformIO tidak membacanya sebagai prototipe C++.
 - `logic.h` harus bebas Arduino: `tests/native` mengompilasinya di host lewat `-I../../firmware/FLOODALERT`, dan `FLOODALERT.ino` memakai header yang sama.
 - `platformio.ini` harus tetap tepat empat env, broker `192.0.2.10` (TEST-NET-1) muncul dua kali, dan CI menjaga `p > 90.0` di keempat build. `mqtt.h` harus tetap utuh di dalam `#if defined(FLOODALERT_ENABLE_MQTT)`.
 - Arduino CLI dan PlatformIO memakai paket LCD berbeda (`LiquidCrystal I2C` 1.1.2 vs `LiquidCrystal_I2C` 1.1.4) dan instalasi library terpisah. Jangan menyamakan versi tanpa menguji kedua jalur.
 - `firmware/FLOODALERT/.pio/` sudah ada di working tree dan di-gitignore; jangan commit artefak build atau `secrets.h`.
-- Angka RAB `Rp193.000`/`Rp228.000` dan placeholder proposal dikunci tes — jangan "merapikan" keduanya.
+- Angka RAB `Rp168.000`/`Rp203.000` dan placeholder proposal dikunci tes — jangan "merapikan" keduanya.
 
 ## Batasan desain yang mengikat
 
 - Satu tingkat peringatan saja: normal atau bahaya. Tidak ada level WARNING/DANGER tambahan.
 - Histeresis `SENSOR_ON`/`SENSOR_OFF` dengan selisih 10–20% dari `SENSOR_ON`. Nilai contoh di firmware (`SENSOR_ON_EXAMPLE`) bukan nilai final; ambang berasal dari kalibrasi dan disimpan di NVS.
-- ESP32 DevKit: GPIO34 = sensor air (ADC1, input-only, ≤3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = LCD I²C dan INA219 (0x27/0x3F, 0x40).
+- ESP32 DevKit: GPIO34 = sensor air (ADC1, input-only, ≤3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = LCD I²C (0x27/0x3F).
 - LED merah dan buzzer aktif hanya saat air melewati ambang; LED hijau saat normal. LCD menampilkan `STATUS: AMAN` / `AIR TINGGI!`.
 - LCD wajib. Verifikasi jenisnya dari foto bagian belakang LCD sebelum merangkai; LCD paralel 16 pin adalah gate stop — hentikan dan minta desain ulang, jangan membuat varian firmware kedua.
 - Tegangan SDA/SCL harus ≤3,6 V (batas GPIO ≈3,6 V) sebelum disambung ke ESP32: adapter 3,3 V, lepas pull-up 5 V, atau penggeser level.
-- Gunakan satu sumber 5 V teratur; jangan paralelkan keluaran konverter, jangan masukkan 5 V ke 3V3, dan jangan memakai lebih dari satu jalur daya USB/5 V/3V3 bersamaan. Saat mengukur INA219, kabel USB pemrograman diputus.
+- Gunakan satu sumber 5 V teratur; jangan paralelkan keluaran konverter, jangan masukkan 5 V ke 3V3, dan jangan memakai lebih dari satu jalur daya USB/5 V/3V3 bersamaan.
 - Setiap nilai ambang dan besaran V/I/R/P harus berasal dari pengukuran nyata; prosedurnya di `docs/calibration.md`.
 
 ## Firmware: opsi kompilasi dan rahasia
 
 - `firmware/FLOODALERT/secrets.h` di-gitignore; salin dari `secrets.example.h`. Tanpa berkas itu firmware tetap build dan jatuh ke AP `FLOODALERT-XXXX` (sandi diturunkan dari MAC, dicetak di Serial).
-- `FLOODALERT_ENABLE_MQTT` + `FLOODALERT_BROKER`: MQTT + discovery Home Assistant (9 entitas). Tanpa define, kode MQTT tidak dikompilasi.
+- `FLOODALERT_ENABLE_MQTT` + `FLOODALERT_BROKER`: MQTT + discovery Home Assistant (7 entitas). Tanpa define, kode MQTT tidak dikompilasi.
 - `FLOODALERT_OTA_PASS` minimal 8 karakter, listen di `floodalert.local:8266`; tidak boleh sama dengan `FLOODALERT_TOKEN`.
 - `FLOODALERT_SENSOR_INVERT` membalik logika sensor.
 - Env `esp32dev-ota` dan `esp32dev-mqtt-ota` hanya untuk CI dan memakai sandi contoh publik — jangan pernah di-flash ke perangkat nyata.

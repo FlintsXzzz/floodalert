@@ -18,10 +18,10 @@ test('placeholder sengaja dikosongkan', () => {
   assert.match(proposal, /\[Isi\]/);
 });
 
-test('RAB dan baris INA219 sesuai', () => {
-  assert.match(proposal, /Rp193\.000/);
-  assert.match(proposal, /Rp228\.000/);
-  assert.match(proposal, /INA219/);
+test('RAB sesuai', () => {
+  assert.match(proposal, /Rp168\.000/);
+  assert.match(proposal, /Rp203\.000/);
+  assert.doesNotMatch(proposal, /INA219/);
 });
 
 test('proposal bersih dari artefak konversi', () => {
