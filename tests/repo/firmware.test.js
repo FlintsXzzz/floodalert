@@ -7,21 +7,27 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const ino = read('firmware/FLOODALERT/FLOODALERT.ino');
+const webui = read('firmware/FLOODALERT/web_ui.h');
 
+// Kontrak /api/status: 20 kunci dasar (22 kunci lama dikurangi p_mw dan e_wh;
+// sensor_fault dipertahankan sebagai penanda fault sensor).
 const EXPECTED_KEYS = [
   'sensor_raw', 'sensor_v', 'wet', 'alarm', 'sensor_fault', 'led', 'buzzer',
   'sensor_on', 'sensor_off', 'lcd', 'lcd_addr', 'uptime_s',
-  'e_wh', 'p_mw', 'mode', 'delay_s', 'boot_phase', 'i2c_devices',
-  'wifi_state', 'token_required', 'ota_enabled', 'mqtt_enabled', 'hist_len',
+  'mode', 'delay_s', 'boot_phase', 'i2c_devices',
+  'wifi_state', 'ota_enabled', 'mqtt_enabled', 'hist_len',
 ];
 
+// Dua alias MQTT untuk entitas discovery; hanya dipakai saat mqttExtras true.
+const MQTT_ALIASES = ['led_red', 'led_green'];
+
 function statusKeys(source) {
-  const start = source.indexOf('static void buildStatusJson(');
-  let end = source.indexOf('static void buildMqttStatusJson(', start);
-  if (end < 0) end = source.indexOf('static void handleStatus(', start);
+  const start = source.indexOf('static bool buildStatusJson(');
+  const end = source.indexOf('static void handleStatus(', start);
   assert.ok(start >= 0 && end > start, 'buildStatusJson() tidak ditemukan');
   const body = source.slice(start, end);
-  return [...new Set([...body.matchAll(/\\"([a-z0-9_]+)\\":/g)].map((m) => m[1]))].sort();
+  const found = [...new Set([...body.matchAll(/\\"([a-z0-9_]+)\\":/g)].map((m) => m[1]))].sort();
+  return found.filter((k) => !MQTT_ALIASES.includes(k));
 }
 
 test('peta pin ESP32 sesuai kontrak', () => {
@@ -33,23 +39,29 @@ test('peta pin ESP32 sesuai kontrak', () => {
   }
 });
 
-test('/api/status memancarkan tepat 23 kunci', () => {
+test('/api/status memancarkan tepat 20 kunci', () => {
+  assert.equal(EXPECTED_KEYS.length, 20);
   assert.deepEqual(statusKeys(ino), [...EXPECTED_KEYS].sort());
 });
 
+test('kunci status lama (p_mw, e_wh) dan NVS e_wh dihapus', () => {
+  assert.doesNotMatch(ino, /p_mw/, 'kunci status p_mw harus dihapus');
+  assert.doesNotMatch(ino, /e_wh/, 'kunci status/NVS e_wh harus dihapus');
+});
+
 test('kunci NVS persisten', () => {
-  for (const key of ['e_wh', 'sensor_on', 'sensor_off', 'delay_s', 'mode']) {
+  for (const key of ['sensor_on', 'sensor_off', 'delay_s', 'mode']) {
     assert.match(ino, new RegExp(`prefs\\.(?:put|get)[A-Za-z]+\\("${key}"`));
   }
 });
 
 test('batas PROGMEM dan urutan literal terjaga', () => {
-  const literals = [...ino.matchAll(/R"slx\(([\s\S]*?)\)slx"/g)].map((m) => m[1]);
+  const literals = [...webui.matchAll(/R"slx\(([\s\S]*?)\)slx"/g)].map((m) => m[1]);
   assert.equal(literals.length, 2);
   assert.ok(Buffer.byteLength(literals[0]) <= 8192, 'INDEX_HTML melebihi 8192 B');
   assert.ok(Buffer.byteLength(literals[1]) <= 4096, 'CHART_HTML melebihi 4096 B');
-  const indexAt = ino.indexOf('INDEX_HTML[] PROGMEM = R"slx(');
-  const chartAt = ino.indexOf('CHART_HTML[] PROGMEM = R"slx(');
+  const indexAt = webui.indexOf('INDEX_HTML[] PROGMEM = R"slx(');
+  const chartAt = webui.indexOf('CHART_HTML[] PROGMEM = R"slx(');
   assert.ok(indexAt >= 0 && chartAt > indexAt, 'INDEX_HTML harus literal pertama');
 });
 
@@ -60,10 +72,9 @@ test('loop() tidak memakai delay()', () => {
   assert.doesNotMatch(loop, /\bdelay\s*\(/);
 });
 
-test('INA219 kalibrasi 32 V / 2 A dan jalur absen', () => {
-  assert.match(ino, /setCalibration_32V_2A\(\)/);
-  assert.match(ino, /INA219 tidak terdeteksi/);
-  assert.match(ino, /\binaOk\b/);
+test('INA219 dihapus sepenuhnya dari firmware runtime', () => {
+  assert.doesNotMatch(ino, /INA219/, 'INA219 harus dihapus dari firmware');
+  assert.doesNotMatch(ino, /inaOk/, 'inaOk harus dihapus dari firmware');
 });
 
 test('flag inversi sensor hadir', () => {
@@ -82,24 +93,88 @@ test('cookie dan gerbang aksi 300 ms', () => {
 test('gangguan sensor tidak mematikan peringatan bahaya', () => {
   const at = ino.indexOf('static void sampleSensor()');
   assert.ok(at >= 0, 'sampleSensor() tidak ditemukan');
-  const end = ino.indexOf('static void samplePower(', at);
+  const end = ino.indexOf('static void refreshLcd()', at);
+  assert.ok(end > at, 'sampleSensor() harus diakhiri sebelum refreshLcd()');
   const body = ino.slice(at, end);
   assert.doesNotMatch(body, /buzzerOn\s*=\s*false/,
-    'fault branch tidak boleh mematikan buzzer');
+    'gangguan sensor tidak boleh mematikan buzzer');
   assert.doesNotMatch(body, /if\s*\(\s*sensorFault\s*\)/,
     'keputusan alarm harus dihitung dari ambang, bukan dari status fault');
-  assert.match(body, /faBuzzerLevel\(/);
-  assert.match(body, /faGreenAllowed\(/);
+  assert.match(body, /faOutputPolicy\(/);
+});
+
+test('mqttEnabled memakai faMqttConfigured', () => {
+  assert.match(ino, /mqttEnabled = faMqttConfigured\(FLOODALERT_BROKER\);/);
+});
+
+test('builder status mengembalikan false pada terpotongan', () => {
+  const at = ino.indexOf('static bool buildStatusJson(');
+  assert.ok(at >= 0, 'buildStatusJson() tidak ditemukan');
+  const end = ino.indexOf('static void handleStatus(', at);
+  const body = ino.slice(at, end);
+  assert.doesNotMatch(body, /buildMqttStatusJson/, 'buildMqttStatusJson() harus dihapus');
+  assert.match(body, /static bool buildStatusJson\(char \*buf, size_t size, bool mqttExtras\)/);
+  assert.match(body, /if \(n < 0 \|\| \(size_t\)n >= size\) return false;/);
+});
+
+test('handleStatus mengirim 500 saat builder gagal', () => {
+  const handler = ino.slice(ino.indexOf('static void handleStatus('), ino.indexOf('static void handleHistory('));
+  assert.match(handler, /buildStatusJson\(body, sizeof\(body\), false\)/);
+  assert.match(handler, /server\.send\(500, "text\/plain; charset=utf-8"/);
+});
+
+test('riwayat di-stream tanpa buffer statis', () => {
+  const history = ino.slice(ino.indexOf('static void handleHistory()'), ino.indexOf('static void handleChart()'));
+  assert.ok(history.includes('server.setContentLength(CONTENT_LENGTH_UNKNOWN)'));
+  assert.ok(history.includes('server.send(200, "application/json", "")'));
+  assert.ok(history.includes('server.sendContent("[")'));
+  assert.ok(history.includes('server.sendContent("]")'));
+  assert.ok(!history.includes('static char body[4096]'));
+  assert.ok(!history.includes('faAppendf'));
+});
+
+test('export CSV di-stream tanpa buffer statis', () => {
+  const exp = ino.slice(ino.indexOf('static void handleExport()'), ino.indexOf('static void handleChart()'));
+  assert.ok(exp.includes('server.setContentLength(CONTENT_LENGTH_UNKNOWN)'));
+  assert.ok(exp.includes('server.send(200, "text/csv; charset=utf-8", "")'));
+  assert.ok(exp.includes('server.sendContent("t,raw,v,wet\\n")'));
+  assert.ok(!exp.includes('static char body[4096]'));
 });
 
 test('payload MQTT tidak mengandung kunci ganda', () => {
-  const at = ino.indexOf('static void buildMqttStatusJson(');
-  assert.ok(at >= 0, 'buildMqttStatusJson() tidak ditemukan');
-  const end = ino.indexOf('#endif  // FLOODALERT_ENABLE_MQTT', at);
+  const at = ino.indexOf('static bool buildStatusJson(');
+  assert.ok(at >= 0, 'buildStatusJson() tidak ditemukan');
+  const end = ino.indexOf('static void handleStatus(', at);
   const body = ino.slice(at, end);
-  const baseKeys = statusKeys(ino);
   const keys = [...body.matchAll(/\\"([a-z0-9_]+)\\":/g)].map((m) => m[1]);
-  assert.equal(keys.length, new Set(keys).size, 'kunci JSON MQTT harus unik');
-  assert.ok(keys.every((k) => !baseKeys.includes(k)),
-    'alias MQTT tidak boleh mengulang kunci dari buildStatusJson()');
+  assert.equal(keys.length, new Set(keys).size, 'kunci JSON MQTT tidak boleh duplikat');
+  for (const alias of MQTT_ALIASES) {
+    assert.ok(keys.includes(alias), `alias MQTT ${alias} harus ada`);
+  }
+});
+
+test('builder status memakai dua alias MQTT LED saja', () => {
+  const at = ino.indexOf('static bool buildStatusJson(');
+  assert.ok(at >= 0, 'buildStatusJson() tidak ditemukan');
+  const end = ino.indexOf('static void handleStatus(', at);
+  const body = ino.slice(at, end);
+  assert.match(body, /led_red/);
+  assert.match(body, /led_green/);
+  assert.doesNotMatch(body, /power_mw/, 'alias MQTT power_mw harus dihapus');
+  assert.doesNotMatch(body, /energy_wh/, 'alias MQTT energy_wh harus dihapus');
+});
+
+test('riwayat sensor memakai kolom t,raw,v,wet tanpa mw atau NA', () => {
+  const history = ino.slice(ino.indexOf('static void handleHistory()'), ino.indexOf('static void handleChart()'));
+  assert.ok(history.includes('%s{\\"t\\":%lu,\\"raw\\":%d,\\"v\\":%.3f,\\"wet\\":%s}'),
+    'format JSON riwayat harus memakai kolom t,raw,v,wet');
+  assert.ok(!history.includes('mw'), 'kolom riwayat mw harus dihapus');
+  assert.ok(!history.includes('NA'), 'sentinel NA tidak boleh dipakai');
+});
+
+test('export CSV memakai kolom t,raw,v,wet tanpa mw atau NA', () => {
+  const exp = ino.slice(ino.indexOf('static void handleExport()'), ino.indexOf('static void handleChart()'));
+  assert.ok(exp.includes('server.sendContent("t,raw,v,wet\\n")'), 'header CSV harus t,raw,v,wet');
+  assert.ok(!exp.includes('mw'), 'kolom CSV mw harus dihapus');
+  assert.ok(!exp.includes('NA'), 'sentinel NA tidak boleh dipakai');
 });

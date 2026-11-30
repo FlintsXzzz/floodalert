@@ -11,6 +11,5 @@ profiles:
     libraries:
       - Adafruit GFX Library (1.13.0)
       - Adafruit BusIO (1.17.4)
-      - Adafruit INA219 (1.2.3)
       - LiquidCrystal I2C (1.1.2)
       - PubSubClient (2.8)
