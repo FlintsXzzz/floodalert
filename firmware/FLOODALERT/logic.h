@@ -512,3 +512,156 @@ static inline bool faPadRow(const char *src, char *dst, size_t dstSize, size_t w
   dst[width] = '\0';
   return true;
 }
+
+// --- LCD UI state machine (lapisan murni) ---------------------------------
+// Urutan prioritas layar: alarm > sensor rusak > monitor > info > dekoratif.
+// Semua keputusan di sini hanya untuk tampilan; alarm tetap diputuskan oleh
+// faWetDecision/faOutputPolicy, bukan oleh LCD.
+enum FaLcdState {
+  FA_LCD_SPLASH,       // SCREEN 1: POWER ON (±1 s)
+  FA_LCD_LOGO,         // SCREEN 2: ASCII LOGO (±1 s)
+  FA_LCD_BOOT,         // SCREEN 3: INITIALIZATION
+  FA_LCD_DIAGNOSTIC,   // SCREEN 4: HARDWARE CHECK
+  FA_LCD_SENSOR_INIT,
+  FA_LCD_READY,        // SCREEN 5: SYSTEM READY
+  FA_LCD_MONITOR,
+  FA_LCD_ALARM,
+  FA_LCD_SENSOR_FAULT
+};
+
+// Timeline: POWER ON 1,0 s -> LOGO 1,0 s -> INIT 1,0 s -> CHECK 1,1 s
+// -> READY 0,6 s -> MONITOR. FA_LCD_SPLASH_MS adalah jendela gabungan
+// POWER ON + LOGO (2,0 s), bukan durasi satu layar saja.
+static const unsigned long FA_LCD_POWER_ON_MS = 1000UL;
+static const unsigned long FA_LCD_SPLASH_MS = 2000UL;
+static const unsigned long FA_LCD_BOOT_MS = 1000UL;
+static const unsigned long FA_LCD_DIAG_MS = 1100UL;
+static const unsigned long FA_LCD_READY_MS = 600UL;
+// Animasi spinner 4 frame; 150 ms/frame berada di rentang 120-250 ms.
+static const unsigned long FA_LCD_SPINNER_MS = 150UL;
+// Lebar bilah progres di dalam tanda kurung: [####..............].
+static const unsigned char FA_LCD_BAR_WIDTH = 18;
+
+// Frame spinner ASCII murni: | / - \ berulang. Rollover-safe karena hanya
+// memakai pembagian bilangan unsigned.
+static inline char faLcdSpinnerChar(unsigned long ms) {
+  static const char kFrames[4] = {'|', '/', '-', '\\'};
+  return kFrames[(ms / FA_LCD_SPINNER_MS) % 4UL];
+}
+
+// Bilah progres 20 karakter. Hanya `done` langkah nyata yang ditandai '#';
+// sisanya '.' (indeterminate), sehingga tidak ada persentase palsu.
+static inline void faLcdProgressBar(char *dst, size_t size, unsigned int done) {
+  if (!dst || size < (size_t)FA_LCD_BAR_WIDTH + 3) return;
+  if (done > FA_LCD_BAR_WIDTH) done = FA_LCD_BAR_WIDTH;
+  dst[0] = '[';
+  for (unsigned int i = 0; i < FA_LCD_BAR_WIDTH; ++i) dst[i + 1] = (i < done) ? '#' : '.';
+  dst[FA_LCD_BAR_WIDTH + 1] = ']';
+  dst[FA_LCD_BAR_WIDTH + 2] = '\0';
+}
+
+// Pilih layar aktif. `samplesSeen` berarti ADC sudah punya cukup sub-sampel
+// untuk dinilai; `fault` berarti sensor benar-benar tidak valid.
+static inline FaLcdState faLcdChooseState(bool alarm, bool fault, bool samplesSeen,
+                                          bool setupDone, unsigned long elapsedMs) {
+  if (alarm) return FA_LCD_ALARM;
+  if (elapsedMs < FA_LCD_SPLASH_MS) {
+    if (elapsedMs < FA_LCD_POWER_ON_MS) return FA_LCD_SPLASH;
+    return FA_LCD_LOGO;
+  }
+  if (!setupDone) return FA_LCD_BOOT;
+  if (elapsedMs < FA_LCD_SPLASH_MS + FA_LCD_BOOT_MS) return FA_LCD_BOOT;
+  if (!samplesSeen) return FA_LCD_SENSOR_INIT;
+  if (fault) return FA_LCD_SENSOR_FAULT;
+  if (elapsedMs < FA_LCD_SPLASH_MS + FA_LCD_BOOT_MS + FA_LCD_DIAG_MS) {
+    return FA_LCD_DIAGNOSTIC;
+  }
+  if (elapsedMs < FA_LCD_SPLASH_MS + FA_LCD_BOOT_MS + FA_LCD_DIAG_MS + FA_LCD_READY_MS) {
+    return FA_LCD_READY;
+  }
+  return FA_LCD_MONITOR;
+}
+
+// Nama layar untuk log Serial; bukan untuk LCD (LCD memakai baris ASCII).
+static inline const char *faLcdStateKey(FaLcdState state) {
+  switch (state) {
+    case FA_LCD_SPLASH: return "power_on";
+    case FA_LCD_LOGO: return "logo";
+    case FA_LCD_BOOT: return "initialization";
+    case FA_LCD_DIAGNOSTIC: return "hardware_check";
+    case FA_LCD_SENSOR_INIT: return "sensor_init";
+    case FA_LCD_READY: return "ready";
+    case FA_LCD_MONITOR: return "monitor";
+    case FA_LCD_ALARM: return "alarm";
+    case FA_LCD_SENSOR_FAULT: return "sensor_fault";
+  }
+  return "monitor";
+}
+
+// Perpustakaan kecil seni ASCII 20x4. Semua karakter berada di rentang
+// 0x20-0x7E dan tiap baris tepat 20 karakter; tidak ada CGRAM wajib.
+enum FaLcdArt {
+  FA_ART_WORDMARK,
+  FA_ART_WAVE,
+  FA_ART_RADAR,
+  FA_ART_LOADING,
+  FA_ART_SENSOR,
+  FA_ART_WARNING,
+  FA_ART_FAULT,
+  FA_ART_EMERGENCY
+};
+
+// Ambil satu baris (0..3) dari satu frame (0/1). Artwork dipilih sesuai
+// kebutuhan layar; frame 2 dipakai untuk animasi gelombang/radar/loading.
+static inline const char *faLcdArtRow(FaLcdArt art, unsigned char frame, unsigned char row) {
+  static const char kWord[4][21] = {
+      "  ____  _     ___   ",
+      " |  __|| |   / _ \\  ",
+      " | |_  | |  | | | | ",
+      " |_|   |_|  |_| |_| "};
+  static const char kWave[2][4][21] = {
+      {"  ~~~~    ~~~~      ", " ~~~~~~  ~~~~~~     ",
+       "~~~~~~~~~~~~~~~~~~~~", "  ~~~~    ~~~~      "},
+      {"    ~~~~    ~~~~    ", "  ~~~~~~  ~~~~~~    ",
+       "~~~~~~~~~~~~~~~~~~~~", "    ~~~~    ~~~~    "}};
+  static const char kRadar[2][4][21] = {
+      {"      .             ", "   .  |  .          ",
+       "----- + ----->      ", "   .  |  .          "},
+      {"   .                ", "    . |             ",
+       "----- + --->        ", "      |   .         "}};
+  static const char kLoading[2][4][21] = {
+      {"[>                  ", "[==>                ",
+       "[====>              ", "[======>            "},
+      {"[======>            ", "[====>              ",
+       "[==>                ", "[>                  "}};
+  static const char kSensor[2][4][21] = {
+      {" SENSOR DETECTING   ", " |   |   |   |      ",
+       " O---O---O---O      ", "  0    0    0       "},
+      {" SENSOR DETECTED    ", " |   |   |   |      ",
+       " O---O---O---O      ", "  X    X    X       "}};
+  static const char kWarning[2][4][21] = {
+      {" !  WARNING  !      ", "  !         !       ",
+       "   !       !        ", "    !!! !!!         "},
+      {" !  WARNING  !      ", "   !       !        ",
+       "    !     !         ", "     !!! !          "}};
+  static const char kFault[4][21] = {
+      " !! SYSTEM FAULT !! ", " !                 !",
+      " !  CHECK WIRING   !", " !!!!!!!!!!!!!!!!!  "};
+  static const char kEmergency[4][21] = {
+      " !!! EMERGENCY !!!  ", " ALARM  AIR TINGGI  ",
+      " !!! WATER ALERT !! ", " BUZZER ON  EXIT!!  "};
+
+  if (row > 3) return "";
+  const unsigned char f = frame ? 1 : 0;
+  switch (art) {
+    case FA_ART_WORDMARK: return kWord[row];
+    case FA_ART_WAVE: return kWave[f][row];
+    case FA_ART_RADAR: return kRadar[f][row];
+    case FA_ART_LOADING: return kLoading[f][row];
+    case FA_ART_SENSOR: return kSensor[f][row];
+    case FA_ART_WARNING: return kWarning[f][row];
+    case FA_ART_FAULT: return kFault[row];
+    case FA_ART_EMERGENCY: return kEmergency[row];
+  }
+  return "";
+}

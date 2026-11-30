@@ -57,6 +57,16 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 - `/api/status` memancarkan 20 kunci; discovery Home Assistant memakai 7 entitas.
 - `GET /api/history` memakai bentuk `{"t":<detik>,"raw":<adc>,"v":<volt>,"wet":<bool>}` dan `GET /api/export` memakai header CSV `t,raw,v,wet`.
 
+### Pembaruan 2026-11-30 (antarmuka LCD ASCII dan boot experience)
+
+- LCD 20×4 menampilkan sembilan state (`FaLcdState`): power on, logo ASCII, initialization, hardware check, inisialisasi sensor, ready, monitor, alarm, dan sensor rusak. Rincian di `docs/lcd-ascii-ui.md`.
+- Lima layar startup: power on ~1000 ms, logo ASCII ~1000 ms (total jendela splash 2000 ms), initialization ~1000 ms dengan bilah progres dari empat tonggak nyata, hardware check ~1100 ms, dan ready ~600 ms. Spinner 150 ms/frame (target 120–250 ms). `loop()` tidak memakai `delay()` dan hanya menulis baris yang berubah lewat cache.
+- `FLOODALERT_BOOT_FAST` mempersingkat animasi 8× dan `FLOODALERT_BOOT_SKIP` melewatinya; keduanya tidak menonaktifkan validasi sensor maupun alarm.
+- Delapan varian seni ASCII 20×4 tersedia lewat `faLcdArtRow()`; semua frame diuji panjangnya dan rentang byte ASCII-nya.
+- Hardware check menampilkan hasil nyata: `ESP32 : OK` hanya bila kode berjalan, `LCD 2004 : OK/NO` dari `lcdOk`, dan `SENSOR : CHECK` sampai validasi selesai. Siap (`STATUS: STANDBY`) hanya setelah sensor divalidasi.
+- Alarm air mendahului splash/boot; sensor rusak tidak pernah ditampilkan sebagai alarm air; `refreshLcd()` tidak memanggil keputusan alarm atau `digitalWrite()`.
+- Tes native 20 kasus (5 khusus LCD), tes repo 64 kasus (12 khusus LCD/boot/CI). Ini bukti statis/runtime host, bukan bukti modul LCD fisik; gate LCD tetap PENDING.
+
 ### Pembaruan 2026-11-29 (LCD 2004)
 
 - Firmware memakai `LCD_COLUMNS = 20`, `LCD_ROWS = 4`, dan buffer `char line[21]`; empat baris ditulis ulang setiap detik dengan padding penuh agar karakter lama tidak tersisa.

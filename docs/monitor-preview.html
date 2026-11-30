@@ -40,8 +40,26 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
 </nav>
 </div>
 
-<h2>Pratinjau LCD 2004 (20×4)</h2>
-<div class="card"><div class="lcd"><div id="lcd1">STATUS: AMAN </div><div id="lcd2">ADC:1210 1.63V</div></div></div>
+<h2>Pratinjau layar LCD 2004 (20×4)</h2>
+<div class="card">
+<div class="lcd">
+<div id="lcd0"></div><div id="lcd1"></div><div id="lcd2"></div><div id="lcd3"></div>
+</div>
+<nav>
+<button id="s-power" onclick="layar('power')" aria-pressed="false">Power on</button>
+<button id="s-logo" onclick="layar('logo')" aria-pressed="false">Logo ASCII</button>
+<button id="s-boot" onclick="layar('boot')" aria-pressed="false">Initialization</button>
+<button id="s-diag" onclick="layar('diag')" aria-pressed="false">Hardware check</button>
+</nav>
+<nav>
+<button id="s-init" onclick="layar('init')" aria-pressed="false">Sensor init</button>
+<button id="s-ready" onclick="layar('ready')" aria-pressed="false">System ready</button>
+<button id="s-monitor" onclick="layar('monitor')" aria-pressed="true">Monitor</button>
+<button id="s-alarm" onclick="layar('alarm')" aria-pressed="false">Alarm</button>
+<button id="s-fault" onclick="layar('fault')" aria-pressed="false">Sensor rusak</button>
+</nav>
+<p class="sub" style="margin:10px 0 0">Pratinjau statis untuk urutan startup dan status. Nilai ADC/tegangan adalah contoh ilustratif, bukan pengukuran perangkat. Setiap baris dipaksa tepat 20 karakter seperti <code>faPadRow()</code>.</p>
+</div>
 
 <h2>Grafik riwayat</h2>
 <div class="card">
@@ -65,10 +83,26 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
   bahaya: [1180,1260,1400,1580,1720,1810,1880,1920,1900,1860,1800,1740],
   gangguan: [1180,1240,1300,8,12,6,10,14,8,11,9,7]
  };
+ const LAYAR = {
+  power: ['', '     FLOODALERT', '    SYSTEM START', ''],
+  logo: ['  ____  _     ___   ', ' |  __|| |   / _ \\  ', ' | |_  | |  | | | | ', ' |_|   |_|  |_| |_| '],
+  boot: ['FLOODALERT v0.2.0', '[####..............]', 'INITIALIZING...', 'PLEASE WAIT |'],
+  diag: ['HARDWARE CHECK', 'ESP32       : OK', 'LCD 2004    : OK', 'SENSOR      : CHECK'],
+  init: ['    SENSOR INIT', '  MEDIAN-5 FILTER', 'SAMPLES:3/5', '     WAITING...'],
+  ready: ['FLOODALERT ONLINE', 'SYSTEM READY', 'MONITORING WATER', 'STATUS: STANDBY'],
+  monitor: ['FLOODALERT SYSTEM', 'STATUS: AMAN', 'ADC:1763  V:1.98', 'MODE:auto'],
+  alarm: ['!!! WATER ALERT !!!', 'STATUS: AIR TINGGI!', 'ADC:1880  V:2.47', 'ALARM: ON'],
+  fault: ['!! SENSOR FAULT !!', 'STATUS: SENSOR?', 'ADC: INVALID', 'CHECK SENSOR WIRE']
+ };
+ const pad = (s) => (s + '                    ').slice(0, 20);
+ function layar(k) {
+  LAYAR[k].forEach((baris, i) => { $('lcd' + i).textContent = pad(baris); });
+  for (const n of Object.keys(LAYAR)) $('s-' + n).setAttribute('aria-pressed', String(n === k));
+ }
  const S = {
-  aman: { teks:'AMAN', kelas:'off', raw:'1210 / 1600-1360 (contoh)', volt:'1,63 V', out:'hijau / senyap', mode:'auto', lcd1:'STATUS: AMAN ', lcd2:'ADC:1210 1.63V' },
-  bahaya: { teks:'AIR TINGGI!', kelas:'on', raw:'1880 / 1600-1360 (contoh)', volt:'2,47 V', out:'merah / bunyi', mode:'auto', lcd1:'AIR TINGGI!  ', lcd2:'ADC:1880 2.47V' },
-  gangguan: { teks:'SENSOR?', kelas:'fault', raw:'8 / 1600-1360 (contoh)', volt:'0,15 V', out:'mati / senyap', mode:'auto', lcd1:'SENSOR?        ', lcd2:'ADC:   8 0.15V' }
+  aman: { teks:'AMAN', kelas:'off', raw:'1210 / 1600-1360 (contoh)', volt:'1,63 V', out:'hijau / senyap', mode:'auto' },
+  bahaya: { teks:'AIR TINGGI!', kelas:'on', raw:'1880 / 1600-1360 (contoh)', volt:'2,47 V', out:'merah / bunyi', mode:'auto' },
+  gangguan: { teks:'SENSOR?', kelas:'fault', raw:'8 / 1600-1360 (contoh)', volt:'0,15 V', out:'mati / senyap', mode:'auto' }
  };
  function tampil(k) {
   const s = S[k];
@@ -79,8 +113,7 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
   $('out').textContent = s.out;
   $('devices').textContent = 'ada / 2 perangkat';
   $('mode').textContent = s.mode;
-  $('lcd1').textContent = s.lcd1;
-  $('lcd2').textContent = s.lcd2;
+  layar(k === 'aman' ? 'monitor' : k === 'bahaya' ? 'alarm' : 'fault');
   for (const n of ['aman','bahaya','gangguan']) $('p-' + n).setAttribute('aria-pressed', String(n === k));
  }
  function drawChart(canvas, values, opt) {

@@ -136,11 +136,22 @@ drawChart(document.getElementById('grafik'),
 
 ## Tata letak LCD 2004 (20×4)
 
-| Baris | Contoh tampilan | Catatan |
-|---|---|---|
-| 0 | `FLOODALERT SYSTEM` | Judul tetap |
-| 1 | `STATUS: AMAN` / `AIR TINGGI!` / `SENSOR?` | Status + diagnostik sensor, bukan level ketiga |
-| 2 | `ADC: 1763  V:1.98` | Nilai mentah ADC dan tegangan kalibrasi (informasi) |
-| 3 | `MODE:auto` | Mode kerja aktif (auto / senyap / uji) |
+LCD menampilkan antarmuka ASCII bertahap, bukan empat baris statis. State
+machine `FaLcdState` (`logic.h`) memilih layar dari `millis()`; alarm air selalu
+mendahului layar lain. Rincian lengkap ada di `docs/lcd-ascii-ui.md`.
 
-Setiap baris di-padding sampai 20 karakter dengan `faPadRow()` agar tidak ada karakter sisa saat teks lebih pendek.
+| Layar | Baris 0 | Baris 1 | Baris 2 | Baris 3 |
+|---|---|---|---|---|
+| Power on | `FLOODALERT` | `SYSTEM START` | — | — |
+| Logo ASCII | lihat `docs/lcd-ascii-ui.md` | — | — | — |
+| Initialization | `FLOODALERT v0.2.0` | `[####..............]` | `INITIALIZING...` | `PLEASE WAIT <spinner>` |
+| Hardware check | `HARDWARE CHECK` | `ESP32       : OK` | `LCD 2004    : OK/NO` | `SENSOR      : CHECK` |
+| System ready | `FLOODALERT ONLINE` | `SYSTEM READY` | `MONITORING WATER` | `STATUS: STANDBY` |
+| Inisialisasi sensor | `SENSOR INIT` | `MEDIAN-5 FILTER` | `SAMPLES:n/5` | `WAITING...` |
+| Monitor | `FLOODALERT SYSTEM` | `STATUS: AMAN` | `ADC:<raw>  V:<volt>` | `MODE:auto` |
+| Alarm | `!!! WATER ALERT !!!` | `STATUS: AIR TINGGI!` | `ADC:<raw>  V:<volt>` | `ALARM: ON` |
+| Sensor rusak | `!! SENSOR FAULT !!` | `STATUS: SENSOR?` | `ADC: INVALID` | `CHECK SENSOR WIRE` |
+
+Status normal dan alarm tetap satu tingkat: hanya `STATUS: AMAN`,
+`AIR TINGGI!`, atau `SENSOR?`. Setiap baris di-padding sampai tepat 20 karakter
+dengan `faPadRow()` agar tidak ada karakter sisa saat teks lebih pendek.

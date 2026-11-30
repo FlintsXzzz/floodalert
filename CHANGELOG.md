@@ -13,6 +13,12 @@ dan proyek memakai [Semantic Versioning](https://semver.org/lang/id/).
 - INA219 dan seluruh telemetri daya/energi dihapus dari firmware, riwayat, ekspor CSV, dashboard, dan katalog MQTT. `/api/status` turun ke 20 kunci, discovery Home Assistant menjadi 7 entitas, riwayat menjadi `t,raw,v,wet`, dan baris keempat LCD menampilkan mode aktif.
 - Pemindaian I²C mencetak alamat terdeteksi ke Serial Monitor.
 - Tes native ditambah untuk `faOriginAllowed()` dan `faPadRow()` (16 tes total).
+- Antarmuka LCD 20×4 menjadi bertahap: splash `FLOODALERT`, animasi spinner non-blocking, diagnostik I²C nyata, inisialisasi sensor dengan hitungan sub-sampel, layar ready, monitor, alarm `!!! WATER ALERT !!!`, dan layar `!! SENSOR FAULT !!`. State machine murni `FaLcdState` dipilih lewat `faLcdChooseState()` berbasis `millis()`; alarm selalu mendahului layar dekoratif dan LCD tidak pernah memutuskan alarm. Cache baris menulis ulang hanya baris yang berubah.
+- Startup LCD menjadi lima layar berurutan: power on (~1 s), logo ASCII (~1 s), initialization dengan bilah progres empat tonggak nyata (~1 s), hardware check (~1,1 s), dan system ready (~0,6 s). Sensor yang gagal validasi menampilkan layar fault, bukan ready; alarm air tetap mendahului semua layar.
+- Pustaka seni ASCII 20×4 ditambahkan di `logic.h` (`faLcdArtRow()`: wordmark, wave, radar, loading, sensor, warning, fault, emergency). Semua frame ASCII dan diuji panjangnya tepat 20 karakter.
+- Durasi startup dapat dipersingkat 8× dengan `-DFLOODALERT_BOOT_FAST` atau dilewati dengan `-DFLOODALERT_BOOT_SKIP` tanpa mengubah pemeriksaan sensor dan alarm.
+- CI tidak lagi memasang `Adafruit INA219@1.2.3`; guard proposal yang melarang INA219 dipertahankan.
+- Tes native menjadi 20 kasus (geometri seni ASCII dan bilah progres) dan tes repo menjadi 64 kasus (lima layar boot, progres nyata, flag skip/fast, dan kontrak CI).
 
 ### Tidak diubah
 - Batas alarm tunggal, histeresis 10–20%, pin map, 20 kunci status, dan batas PROGMEM.

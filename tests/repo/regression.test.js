@@ -135,7 +135,118 @@ test('riwayat dan CSV memakai streaming tanpa buffer statis', () => {
   assert.ok(!exp.includes('static char body[4096]'));
 });
 
-test('documentasi menjelaskan semantik -1', () => {
-  assert.match(readme, /-1/);
-  assert.match(security, /-1/);
+test('dokumen antarmuka LCD memuat state machine dan durasi target', () => {
+  const ui = fs.readFileSync(path.join(root, 'docs', 'lcd-ascii-ui.md'), 'utf8');
+  assert.match(ui, /FA_LCD_SPLASH/);
+  assert.match(ui, /FA_LCD_SENSOR_FAULT/);
+  assert.match(ui, /faLcdChooseState/);
+  assert.match(ui, /120[–-]250 ms/);
+});
+
+// --- LCD ASCII UI (Phase B) ------------------------------------------------
+
+test('LCD UI memakai state machine murni, bukan delay', () => {
+  assert.match(logic, /enum FaLcdState \{/);
+  assert.match(logic, /FA_LCD_SPLASH/);
+  assert.match(logic, /FA_LCD_SENSOR_FAULT/);
+  assert.match(logic, /faLcdChooseState\(bool alarm, bool fault, bool samplesSeen/);
+  assert.ok(ino.includes('faLcdChooseState(alarmOn, sensorFault'),
+    'refreshLcd harus memakai state machine');
+  assert.ok(ino.includes('typedef FaLcdState LcdUiState;'));
+});
+
+test('splash dan spinner memakai durasi target', () => {
+  const splash = Number((logic.match(/FA_LCD_SPLASH_MS = (\d+)UL/) || [])[1]);
+  assert.ok(splash >= 1500 && splash <= 2000, `splash ${splash} ms di luar 1500-2000`);
+  const spin = Number((logic.match(/FA_LCD_SPINNER_MS = (\d+)UL/) || [])[1]);
+  assert.ok(spin >= 120 && spin <= 250, `spinner ${spin} ms di luar 120-250`);
+  assert.ok(ino.includes('LCD_ANIM_MS'), 'loop harus mempercepat redraw saat animasi');
+});
+
+test('alarm mendahului splash dan boot', () => {
+  const fn = section(logic, 'static inline FaLcdState faLcdChooseState', '// Nama layar');
+  const alarmAt = fn.indexOf('if (alarm) return FA_LCD_ALARM;');
+  assert.ok(alarmAt >= 0, 'cabang alarm tidak ditemukan');
+  assert.ok(alarmAt < fn.indexOf('return FA_LCD_SPLASH;'), 'alarm harus sebelum splash');
+  assert.ok(alarmAt < fn.indexOf('return FA_LCD_BOOT;'), 'alarm harus sebelum boot');
+});
+
+test('sensor fault mendahului layar info dekoratif', () => {
+  const fn = section(logic, 'static inline FaLcdState faLcdChooseState', '// Nama layar');
+  const fault = fn.indexOf('return FA_LCD_SENSOR_FAULT;');
+  assert.ok(fault > 0, 'cabang fault tidak ditemukan');
+  assert.ok(fault < fn.indexOf('return FA_LCD_DIAGNOSTIC;'));
+  assert.ok(fault < fn.indexOf('return FA_LCD_READY;'));
+});
+
+test('LCD tidak pernah memutuskan alarm atau menggerakkan GPIO', () => {
+  const fn = section(ino, 'static void refreshLcd()', 'void setup()');
+  assert.ok(!/faOutputPolicy|faWetDecision|digitalWrite\(/.test(fn),
+    'lapisan tampilan tidak boleh menyentuh keputusan alarm/aktuator');
+});
+
+test('teks layar LCD murni ASCII', () => {
+  const fn = section(ino, 'static void refreshLcd()', 'void setup()');
+  const literals = fn.match(/"[^"\n]*"/g) || [];
+  assert.ok(literals.length >= 8, 'literal layar tidak ditemukan');
+  for (const lit of literals) {
+    const body = lit.slice(1, -1);
+    assert.ok(/^[\x20-\x7E]*$/.test(body), `literal non-ASCII: ${lit}`);
+  }
+});
+
+// --- Boot experience: lima layar + varian seni ASCII ----------------------
+
+test('boot LCD memuat lima layar startup yang diminta', () => {
+  for (const label of [
+    'SYSTEM START', 'faLcdArtRow(FA_ART_WORDMARK', 'INITIALIZING...',
+    'HARDWARE CHECK', 'ESP32       : OK', 'LCD 2004    : %s',
+    'SENSOR      : CHECK', 'FLOODALERT ONLINE', 'SYSTEM READY',
+    'MONITORING WATER', 'STATUS: STANDBY',
+  ]) {
+    assert.ok(ino.includes(label), `layar boot kehilangan label: ${label}`);
+  }
+});
+
+test('bilah progres hanya memakai langkah inisialisasi nyata', () => {
+  assert.match(logic, /faLcdProgressBar\(char \*dst, size_t size, unsigned int done\)/);
+  for (const step of [
+    'netState != NET_CONNECTING', 'bootPhase >= BOOT_I2C',
+    'i2cDevices > 0', 'bootPhase == BOOT_READY',
+  ]) {
+    assert.ok(ino.includes(step), `langkah nyata tidak dipakai: ${step}`);
+  }
+  assert.ok(ino.includes('faLcdProgressBar(bar, sizeof(bar), done)'),
+    'bilah progres tidak diberi jumlah langkah nyata');
+});
+
+test('hardware check tidak mengarang hasil validasi sensor', () => {
+  assert.ok(ino.includes('lcdOk ? "OK" : "NO"'), 'status LCD harus dari hasil deteksi nyata');
+  assert.ok(ino.includes('"SENSOR      : CHECK"'), 'sensor harus ditandai CHECK, bukan OK');
+  assert.ok(!ino.includes('"SENSOR      : OK"'), 'jangan mengklaim sensor tervalidasi');
+});
+
+test('durasi animasi dapat dilewati atau dipersingkat', () => {
+  assert.ok(ino.includes('FLOODALERT_BOOT_SKIP'));
+  assert.ok(ino.includes('FLOODALERT_BOOT_FAST'));
+  const fn = section(ino, 'static unsigned long faLcdElapsedMs()', '// Menyusun satu layar');
+  assert.ok(fn.includes('0xFFFFFFFFUL'), 'skip harus masuk ke layar runtime');
+  assert.ok(fn.includes('* 8UL'), 'fast harus mempercepat animasi');
+});
+
+test('perpustakaan seni ASCII mencakup delapan varian 20x4', () => {
+  for (const name of [
+    'FA_ART_WORDMARK', 'FA_ART_WAVE', 'FA_ART_RADAR', 'FA_ART_LOADING',
+    'FA_ART_SENSOR', 'FA_ART_WARNING', 'FA_ART_FAULT', 'FA_ART_EMERGENCY',
+  ]) {
+    assert.match(logic, new RegExp(name));
+  }
+  assert.match(logic, /enum FaLcdArt \{/);
+});
+
+test('CI tidak lagi memasang pustaka INA219', () => {
+  const ci = fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.ok(!/Adafruit INA219@/.test(ci), 'INA219 masih dipasang oleh CI');
+  assert.ok(ci.includes('INA219 masih disebut di proposal'),
+    'guard proposal terhadap INA219 harus tetap ada');
 });

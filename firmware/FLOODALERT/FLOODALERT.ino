@@ -56,6 +56,10 @@ static const unsigned long SENSOR_SAMPLE_MS = 500UL;
 // sehingga jendela median 5 sampel membentang ~25 ms. Tanpa delay() di loop().
 static const unsigned long ADC_SUBSAMPLE_MS = 5UL;
 static const unsigned long LCD_REFRESH_MS = 1000UL;
+// Splash/boot digambar lebih sering agar spinner terlihat halus (150 ms/frame).
+static const unsigned long LCD_ANIM_MS = 150UL;
+// Versi yang ditampilkan pada layar splash; samakan dengan rilis firmware.
+static const char FA_VERSION[] = "v0.2.0";
 static const unsigned long SAVE_MS = 60000UL;
 static const unsigned long STA_TIMEOUT_MS = 20000UL;
 static const unsigned long ACTION_GATE_MS = 300UL;
@@ -120,6 +124,13 @@ static bool mqttEnabled = false;
 static int adcWindow[5] = {0, 0, 0, 0, 0};
 static int adcIndex = 0;
 static int adcCount = 0;
+
+// State layar LCD. Hanya memengaruhi tampilan; alarm tetap dari faOutputPolicy.
+typedef FaLcdState LcdUiState;
+static LcdUiState lcdState = FA_LCD_SPLASH;
+static unsigned long lcdBootMs = 0;
+static char lcdCache[LCD_ROWS][LCD_COLUMNS + 1];
+static bool lcdCacheValid = false;
 static HistSample hist[HIST_LEN];
 static int histHead = 0;
 static int histCount = 0;
@@ -277,9 +288,15 @@ static void handleRoot() {
 // alias). Mengembalikan false bila buffer terpotong; pemanggil harus menangani
 // kegagalan itu. Satu snprintf, satu pembentukan, tanpa operasi potong-string.
 static bool buildStatusJson(char *buf, size_t size, bool mqttExtras) {
-  const char *tail = mqttExtras
-      ? ",\"led_red\":%s,\"led_green\":%s}"
-      : "}";
+  // Alias MQTT disusun lebih dulu supaya snprintf utama menerima tepat satu
+  // argumen untuk %s tail (menghindari -Wformat-extra-args).
+  char aliasTail[48];
+  if (mqttExtras) {
+    snprintf(aliasTail, sizeof(aliasTail), ",\"led_red\":%s,\"led_green\":%s}",
+             onOff(redOn), onOff(greenOn));
+  } else {
+    aliasTail[0] = '\0';
+  }
   const int n = snprintf(buf, size,
       "{\"sensor_raw\":%d,\"sensor_v\":%.3f,\"wet\":%s,\"alarm\":%s,"
       "\"sensor_fault\":%s,\"led\":%s,\"buzzer\":%s,"
@@ -288,13 +305,12 @@ static bool buildStatusJson(char *buf, size_t size, bool mqttExtras) {
       "\"mode\":\"%s\",\"delay_s\":%d,"
       "\"boot_phase\":\"%s\",\"i2c_devices\":%d,\"wifi_state\":\"%s\","
       "\"ota_enabled\":%s,\"mqtt_enabled\":%s,"
-      "\"hist_len\":%d%s",
+      "\"hist_len\":%d%s}",
       raw, volts, onOff(wet), onOff(alarmOn), onOff(sensorFault),
       onOff(redOn), onOff(buzzerOn), sensorOn, sensorOff,
       onOff(lcdOk), lcdAddr, millis() / 1000UL,
       faModeKeyFor(mode), delayS, bootKey(), i2cDevices, netKey(),
-      onOff(otaEnabled), onOff(mqttEnabled), histCount, tail,
-      mqttExtras ? onOff(redOn) : "", mqttExtras ? onOff(greenOn) : "");
+      onOff(otaEnabled), onOff(mqttEnabled), histCount, aliasTail);
   if (n < 0 || (size_t)n >= size) return false;
   return true;
 }
@@ -513,29 +529,130 @@ static void sampleHistory() {
 // mqtt.h dipakai di sini, setelah semua global dan formatter status tersedia.
 #include "mqtt.h"
 
+// Bandingkan baris terpadu dengan cache; tulis hanya bila berubah agar LCD
+// tidak berkedip dan bus I2C tidak dibanjiri data.
+static bool lcdCommitRow(uint8_t row, const char *padded) {
+  if (row >= LCD_ROWS) return false;
+  if (lcdCacheValid && memcmp(lcdCache[row], padded, LCD_COLUMNS) == 0) return false;
+  memcpy(lcdCache[row], padded, LCD_COLUMNS + 1);
+  return true;
+}
+
+// Waktu animasi dapat dipercepat/dilewati lewat flag kompilasi tanpa mengubah
+// mesin status murni: -DFLOODALERT_BOOT_FAST (8x) atau -DFLOODALERT_BOOT_SKIP.
+// Alarm dan validasi sensor tetap diproses normal dalam kedua mode.
+static unsigned long faLcdElapsedMs() {
+#if defined(FLOODALERT_BOOT_SKIP)
+  return 0xFFFFFFFFUL;
+#elif defined(FLOODALERT_BOOT_FAST)
+  return (millis() - lcdBootMs) * 8UL;
+#else
+  return millis() - lcdBootMs;
+#endif
+}
+
+// Menyusun satu layar 20x4 sesuai state aktif. Semua baris selalu tepat 20
+// karakter setelah faPadRow, jadi tidak ada sisa karakter dari layar lama.
 static void refreshLcd() {
   if (!lcdOk || !lcd) return;
   char line[LCD_COLUMNS + 1];
   char text[LCD_COLUMNS + 1];
+  char src[LCD_ROWS][LCD_COLUMNS + 1];
 
-  faPadRow("FLOODALERT SYSTEM", line, sizeof(line), LCD_COLUMNS);
-  lcd->setCursor(0, 0);
-  lcd->print(line);
+  const bool setupDone = (bootPhase == BOOT_READY);
+  const unsigned long elapsed = faLcdElapsedMs();
+  const unsigned long spinMs = millis() - lcdBootMs;
+  lcdState = faLcdChooseState(alarmOn, sensorFault, adcCount >= 5, setupDone, elapsed);
 
-  const char *status = sensorFault ? "SENSOR?" : (alarmOn ? "AIR TINGGI!" : "STATUS: AMAN");
-  faPadRow(status, line, sizeof(line), LCD_COLUMNS);
-  lcd->setCursor(0, 1);
-  lcd->print(line);
+  switch (lcdState) {
+    case FA_LCD_SPLASH:  // SCREEN 1 - POWER ON
+      snprintf(src[0], sizeof(src[0]), " ");
+      snprintf(src[1], sizeof(src[1]), "     FLOODALERT");
+      snprintf(src[2], sizeof(src[2]), "    SYSTEM START");
+      snprintf(src[3], sizeof(src[3]), " ");
+      break;
+    case FA_LCD_LOGO:  // SCREEN 2 - ASCII LOGO (20x4 persis)
+      for (uint8_t r = 0; r < LCD_ROWS; ++r) {
+        snprintf(src[r], sizeof(src[r]), "%s", faLcdArtRow(FA_ART_WORDMARK, 0, r));
+      }
+      break;
+    case FA_LCD_BOOT: {  // SCREEN 3 - INITIALIZATION
+      // Empat tonggak nyata yang sudah selesai saat setup(); bukan persentase
+      // buatan. Bila LCD tidak terdeteksi, jumlah '#' berkurang dengan jujur.
+      unsigned int done = 0;
+      if (netState != NET_CONNECTING) ++done;
+      if (bootPhase >= BOOT_I2C) ++done;
+      if (i2cDevices > 0) ++done;
+      if (bootPhase == BOOT_READY) ++done;
+      char bar[LCD_COLUMNS + 1];
+      faLcdProgressBar(bar, sizeof(bar), done);
+      snprintf(src[0], sizeof(src[0]), "FLOODALERT %s", FA_VERSION);
+      snprintf(src[1], sizeof(src[1]), "%s", bar);
+      snprintf(src[2], sizeof(src[2]), "INITIALIZING...");
+      snprintf(src[3], sizeof(src[3]), "PLEASE WAIT %c", faLcdSpinnerChar(spinMs));
+      break;
+    }
+    case FA_LCD_DIAGNOSTIC:  // SCREEN 4 - HARDWARE CHECK
+      snprintf(src[0], sizeof(src[0]), "HARDWARE CHECK");
+      snprintf(src[1], sizeof(src[1]), "ESP32       : OK");
+      snprintf(src[2], sizeof(src[2]), "LCD 2004    : %s", lcdOk ? "OK" : "NO");
+      snprintf(src[3], sizeof(src[3]), "SENSOR      : CHECK");
+      break;
+    case FA_LCD_SENSOR_INIT:
+      snprintf(src[0], sizeof(src[0]), "    SENSOR INIT");
+      snprintf(src[1], sizeof(src[1]), "  MEDIAN-5 FILTER");
+      snprintf(src[2], sizeof(src[2]), "SAMPLES:%d/5", adcCount);
+      snprintf(src[3], sizeof(src[3]), "     WAITING...");
+      break;
+    case FA_LCD_READY:  // SCREEN 5 - SYSTEM READY (hanya setelah validasi)
+      snprintf(src[0], sizeof(src[0]), "FLOODALERT ONLINE");
+      snprintf(src[1], sizeof(src[1]), "SYSTEM READY");
+      snprintf(src[2], sizeof(src[2]), "MONITORING WATER");
+      snprintf(src[3], sizeof(src[3]), "STATUS: STANDBY");
+      break;
+    case FA_LCD_ALARM:
+      snprintf(src[0], sizeof(src[0]), "!!! WATER ALERT !!!");
+      snprintf(src[1], sizeof(src[1]), "STATUS: AIR TINGGI!");
+      snprintf(src[2], sizeof(src[2]), "ADC:%4d  V:%4.2f", raw, volts);
+      snprintf(src[3], sizeof(src[3]), "ALARM: ON");
+      break;
+    case FA_LCD_SENSOR_FAULT:
+      snprintf(src[0], sizeof(src[0]), "!! SENSOR FAULT !!");
+      snprintf(src[1], sizeof(src[1]), "STATUS: SENSOR?");
+      snprintf(src[2], sizeof(src[2]), "ADC: INVALID");
+      snprintf(src[3], sizeof(src[3]), "CHECK SENSOR WIRE");
+      break;
+    case FA_LCD_MONITOR:
+    default:
+      snprintf(src[0], sizeof(src[0]), "FLOODALERT SYSTEM");
+      snprintf(src[1], sizeof(src[1]), "STATUS: AMAN");
+      snprintf(text, sizeof(text), "ADC:%4d  V:%4.2f", raw, volts);
+      snprintf(src[2], sizeof(src[2]), "%s", text);
+      snprintf(src[3], sizeof(src[3]), "MODE:%s", faModeKeyFor(mode));
+      break;
+  }
 
-  snprintf(text, sizeof(text), "ADC:%4d  V:%4.2f", raw, volts);
-  faPadRow(text, line, sizeof(line), LCD_COLUMNS);
-  lcd->setCursor(0, 2);
-  lcd->print(line);
-
-  snprintf(text, sizeof(text), "MODE:%s", faModeKeyFor(mode));
-  faPadRow(text, line, sizeof(line), LCD_COLUMNS);
-  lcd->setCursor(0, 3);
-  lcd->print(line);
+  faPadRow(src[0], line, sizeof(line), LCD_COLUMNS);
+  if (lcdCommitRow(0, line)) {
+    lcd->setCursor(0, 0);
+    lcd->print(line);
+  }
+  faPadRow(src[1], line, sizeof(line), LCD_COLUMNS);
+  if (lcdCommitRow(1, line)) {
+    lcd->setCursor(0, 1);
+    lcd->print(line);
+  }
+  faPadRow(src[2], line, sizeof(line), LCD_COLUMNS);
+  if (lcdCommitRow(2, line)) {
+    lcd->setCursor(0, 2);
+    lcd->print(line);
+  }
+  faPadRow(src[3], line, sizeof(line), LCD_COLUMNS);
+  if (lcdCommitRow(3, line)) {
+    lcd->setCursor(0, 3);
+    lcd->print(line);
+  }
+  lcdCacheValid = true;
 }
 
 void setup() {
@@ -627,6 +744,9 @@ void setup() {
   server.collectHeaders(collectHeaders, 3);
   server.begin();
   bootPhase = BOOT_READY;
+  // Animasi splash dihitung dari akhir setup agar terlihat penuh setelah
+  // inisialisasi (WiFi/LCD) yang memang berjalan di setup().
+  lcdBootMs = millis();
   lastSensorMs = millis();
   lastHistMs = lastSensorMs;
   lastLcdMs = lastSensorMs;
@@ -668,7 +788,9 @@ void loop() {
     lastHistMs = now;
     sampleHistory();
   }
-  if (now - lastLcdMs >= LCD_REFRESH_MS) {
+  const bool animating = (lcdState == FA_LCD_SPLASH || lcdState == FA_LCD_LOGO ||
+                          lcdState == FA_LCD_BOOT);
+  if (now - lastLcdMs >= (animating ? LCD_ANIM_MS : LCD_REFRESH_MS)) {
     lastLcdMs = now;
     refreshLcd();
   }

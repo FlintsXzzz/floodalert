@@ -1,6 +1,7 @@
 // Host tests for the pure FLOODALERT rules in firmware/FLOODALERT/logic.h.
 // No hardware: these run with `pio test -d tests/native -e native`.
 #include <unity.h>
+#include <climits>
 #include "logic.h"
 
 // --- ADC clamp -------------------------------------------------------------
@@ -269,6 +270,115 @@ static void test_fa_pad_row() {
   TEST_ASSERT_FALSE(faPadRow("x", small, sizeof(small), 20));
 }
 
+// --- LCD UI: spinner, durasi, dan prioritas state --------------------------
+void test_fa_lcd_spinner_frames(void) {
+  // Empat frame ASCII berurutan, lalu berulang.
+  TEST_ASSERT_EQUAL_INT('|', faLcdSpinnerChar(0));
+  TEST_ASSERT_EQUAL_INT('/', faLcdSpinnerChar(FA_LCD_SPINNER_MS));
+  TEST_ASSERT_EQUAL_INT('-', faLcdSpinnerChar(FA_LCD_SPINNER_MS * 2));
+  TEST_ASSERT_EQUAL_INT('\\', faLcdSpinnerChar(FA_LCD_SPINNER_MS * 3));
+  TEST_ASSERT_EQUAL_INT('|', faLcdSpinnerChar(FA_LCD_SPINNER_MS * 4));
+  // Frame hanya ASCII dan interval di rentang 120-250 ms.
+  TEST_ASSERT_TRUE(FA_LCD_SPINNER_MS >= 120UL && FA_LCD_SPINNER_MS <= 250UL);
+  // Rollover-safe: dekat ULONG_MAX tetap menghasilkan salah satu frame.
+  const char nearEnd = faLcdSpinnerChar(ULONG_MAX);
+  TEST_ASSERT_TRUE(nearEnd == '|' || nearEnd == '/' || nearEnd == '-' || nearEnd == '\\');
+  TEST_ASSERT_TRUE(faPadRow("", NULL, 0, 20) == false);
+}
+
+void test_fa_lcd_state_priority(void) {
+  // Alarm mengalahkan splash, boot, dan layar info apa pun.
+  TEST_ASSERT_EQUAL_INT(FA_LCD_ALARM, faLcdChooseState(true, false, false, false, 0));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_ALARM, faLcdChooseState(true, true, true, true, 100));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_ALARM, faLcdChooseState(true, true, false, true, 9999));
+
+  // Jendela POWER ON 1,0 s, lalu ASCII LOGO sampai total splash 2,0 s.
+  TEST_ASSERT_TRUE(FA_LCD_SPLASH_MS >= 1500UL && FA_LCD_SPLASH_MS <= 2000UL);
+  TEST_ASSERT_EQUAL_INT(1000UL, FA_LCD_POWER_ON_MS);
+  TEST_ASSERT_EQUAL_INT(FA_LCD_SPLASH, faLcdChooseState(false, false, true, true, 0));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_SPLASH,
+                        faLcdChooseState(false, false, true, true, FA_LCD_POWER_ON_MS - 1));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_LOGO,
+                        faLcdChooseState(false, false, true, true, FA_LCD_POWER_ON_MS));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_LOGO,
+                        faLcdChooseState(false, false, true, true, FA_LCD_SPLASH_MS - 1));
+
+  // Setup belum selesai: boot, berapa pun elapsed-nya.
+  TEST_ASSERT_EQUAL_INT(FA_LCD_BOOT, faLcdChooseState(false, false, true, false, 9000));
+  // Jendela INITIALIZATION setelah splash.
+  TEST_ASSERT_EQUAL_INT(FA_LCD_BOOT, faLcdChooseState(false, false, true, true, FA_LCD_SPLASH_MS));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_BOOT,
+                        faLcdChooseState(false, false, true, true, FA_LCD_SPLASH_MS + FA_LCD_BOOT_MS - 1));
+
+  const unsigned long afterBoot = FA_LCD_SPLASH_MS + FA_LCD_BOOT_MS;
+  const unsigned long afterDiag = afterBoot + FA_LCD_DIAG_MS;
+  const unsigned long afterReady = afterDiag + FA_LCD_READY_MS;
+
+  // Sampel belum cukup -> SENSOR_INIT, bahkan saat sensor sedang fault.
+  TEST_ASSERT_EQUAL_INT(FA_LCD_SENSOR_INIT, faLcdChooseState(false, true, false, true, afterBoot));
+  // Fault mengalahkan diagnostik, siap, dan monitor.
+  TEST_ASSERT_EQUAL_INT(FA_LCD_SENSOR_FAULT, faLcdChooseState(false, true, true, true, afterBoot));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_SENSOR_FAULT, faLcdChooseState(false, true, true, true, afterReady));
+
+  TEST_ASSERT_EQUAL_INT(FA_LCD_DIAGNOSTIC, faLcdChooseState(false, false, true, true, afterBoot));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_DIAGNOSTIC, faLcdChooseState(false, false, true, true, afterDiag - 1));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_READY, faLcdChooseState(false, false, true, true, afterDiag));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_READY, faLcdChooseState(false, false, true, true, afterReady - 1));
+  TEST_ASSERT_EQUAL_INT(FA_LCD_MONITOR, faLcdChooseState(false, false, true, true, afterReady));
+  // Rollover-safe: elapsed maksimum tidak menghasilkan state tak dikenal.
+  TEST_ASSERT_EQUAL_INT(FA_LCD_MONITOR, faLcdChooseState(false, false, true, true, ULONG_MAX));
+}
+
+void test_fa_lcd_state_keys(void) {
+  TEST_ASSERT_EQUAL_STRING("power_on", faLcdStateKey(FA_LCD_SPLASH));
+  TEST_ASSERT_EQUAL_STRING("logo", faLcdStateKey(FA_LCD_LOGO));
+  TEST_ASSERT_EQUAL_STRING("initialization", faLcdStateKey(FA_LCD_BOOT));
+  TEST_ASSERT_EQUAL_STRING("hardware_check", faLcdStateKey(FA_LCD_DIAGNOSTIC));
+  TEST_ASSERT_EQUAL_STRING("sensor_init", faLcdStateKey(FA_LCD_SENSOR_INIT));
+  TEST_ASSERT_EQUAL_STRING("ready", faLcdStateKey(FA_LCD_READY));
+  TEST_ASSERT_EQUAL_STRING("monitor", faLcdStateKey(FA_LCD_MONITOR));
+  TEST_ASSERT_EQUAL_STRING("alarm", faLcdStateKey(FA_LCD_ALARM));
+  TEST_ASSERT_EQUAL_STRING("sensor_fault", faLcdStateKey(FA_LCD_SENSOR_FAULT));
+}
+
+void test_fa_lcd_ascii_art_geometry(void) {
+  // Delapan varian seni ASCII: Tiap baris tepat 20 karakter printable.
+  for (int art = FA_ART_WORDMARK; art <= FA_ART_EMERGENCY; ++art) {
+    for (unsigned char frame = 0; frame < 2; ++frame) {
+      for (unsigned char row = 0; row < 4; ++row) {
+        const char *s = faLcdArtRow((FaLcdArt)art, frame, row);
+        TEST_ASSERT_EQUAL_INT(20, strlen(s));
+        for (size_t i = 0; i < strlen(s); ++i) {
+          TEST_ASSERT_TRUE((unsigned char)s[i] >= 0x20 && (unsigned char)s[i] <= 0x7E);
+        }
+      }
+    }
+  }
+  // Wordmark memakai huruf ASCII, bukan Unicode/box-drawing.
+  TEST_ASSERT_NOT_NULL(strstr(faLcdArtRow(FA_ART_WORDMARK, 0, 0), "____"));
+  TEST_ASSERT_NOT_NULL(strstr(faLcdArtRow(FA_ART_WORDMARK, 0, 1), "/"));
+  // Baris di luar 0..3 tidak menghasilkan data.
+  TEST_ASSERT_EQUAL_INT(0, strlen(faLcdArtRow(FA_ART_WORDMARK, 0, 4)));
+}
+
+void test_fa_lcd_progress_uses_real_steps(void) {
+  char bar[21];
+  memset(bar, 0, sizeof(bar));
+  faLcdProgressBar(bar, sizeof(bar), 0);
+  TEST_ASSERT_EQUAL_STRING("[..................]", bar);
+  faLcdProgressBar(bar, sizeof(bar), 4);
+  TEST_ASSERT_EQUAL_STRING("[####..............]", bar);
+  TEST_ASSERT_EQUAL_INT(20, strlen(bar));
+  // Lebih dari 18 langkah dibatasi agar tidak menimpa kurung tutup.
+  faLcdProgressBar(bar, sizeof(bar), 99);
+  TEST_ASSERT_EQUAL_STRING("[##################]", bar);
+  TEST_ASSERT_EQUAL_INT(20, strlen(bar));
+  // Buffer terlalu kecil dibiarkan apa adanya (tidak ada overflow).
+  char small[5] = "xxxx";
+  faLcdProgressBar(small, sizeof(small), 4);
+  TEST_ASSERT_EQUAL_STRING("xxxx", small);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa_clamp_adc);
@@ -286,5 +396,10 @@ int main() {
   RUN_TEST(test_fa_mqtt_contract);
   RUN_TEST(test_fa_origin_allowed);
   RUN_TEST(test_fa_pad_row);
+  RUN_TEST(test_fa_lcd_spinner_frames);
+  RUN_TEST(test_fa_lcd_state_priority);
+  RUN_TEST(test_fa_lcd_state_keys);
+  RUN_TEST(test_fa_lcd_ascii_art_geometry);
+  RUN_TEST(test_fa_lcd_progress_uses_real_steps);
   return UNITY_END();
 }
