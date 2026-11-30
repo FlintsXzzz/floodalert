@@ -71,6 +71,18 @@ void test_fa_output_policy(void) {
   TEST_ASSERT_TRUE(out.red);
   TEST_ASSERT_FALSE(out.green);
   TEST_ASSERT_FALSE(out.buzzer);
+
+  // Mode uji: buzzer tetap bunyi karena mode bukan SILENT.
+  out = faOutputPolicy(false, true, FA_MODE_TEST, false);
+  TEST_ASSERT_TRUE(out.red);
+  TEST_ASSERT_FALSE(out.green);
+  TEST_ASSERT_TRUE(out.buzzer);
+
+  // Basah tanpa alarm: merah mati, hijau tetap ditahan (green-suppressed).
+  out = faOutputPolicy(true, false, FA_MODE_AUTO, false);
+  TEST_ASSERT_FALSE(out.red);
+  TEST_ASSERT_FALSE(out.green);
+  TEST_ASSERT_FALSE(out.buzzer);
 }
 
 // --- sensor polarity ------------------------------------------------------
@@ -153,6 +165,8 @@ void test_fa_mqtt_contract(void) {
     if (strcmp(e[i].component, "binary_sensor") == 0) {
       TEST_ASSERT_NOT_NULL(e[i].payloadOn);
       TEST_ASSERT_NOT_NULL(e[i].payloadOff);
+      TEST_ASSERT_EQUAL_STRING("true", e[i].payloadOn);
+      TEST_ASSERT_EQUAL_STRING("false", e[i].payloadOff);
     } else {
       TEST_ASSERT_NULL(e[i].payloadOn);
       TEST_ASSERT_NULL(e[i].payloadOff);
@@ -220,7 +234,11 @@ void test_fa_mqtt_contract(void) {
 
   // Sensor numerik tidak membawa payload on/off.
   char cfgSensor[1024];
-  const size_t cfgSensorLen = faBuildDiscoveryConfig(&e[2], "ab12cd", cfgSensor, sizeof(cfgSensor));
+  size_t sensorRawIdx = 0;
+  for (size_t i = 0; i < count; ++i) {
+    if (e[i].id && strcmp(e[i].id, "sensor_raw") == 0) sensorRawIdx = i;
+  }
+  const size_t cfgSensorLen = faBuildDiscoveryConfig(&e[sensorRawIdx], "ab12cd", cfgSensor, sizeof(cfgSensor));
   TEST_ASSERT_TRUE(cfgSensorLen > 0);
   TEST_ASSERT_NULL(strstr(cfgSensor, "payload_on"));
 }
