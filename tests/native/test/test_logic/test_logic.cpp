@@ -46,13 +46,31 @@ void test_fa_sensor_valid(void) {
   TEST_ASSERT_FALSE(faSensorValid(5000));    // clamp ke rail atas
 }
 
-// --- indikasi AMAN --------------------------------------------------------
-void test_fa_green_allowed(void) {
-  TEST_ASSERT_TRUE(faGreenAllowed(false, false, false));
-  TEST_ASSERT_FALSE(faGreenAllowed(false, false, true));   // sensor fault
-  TEST_ASSERT_FALSE(faGreenAllowed(true, false, false));   // basah
-  TEST_ASSERT_FALSE(faGreenAllowed(false, true, false));   // alarm aktif
-  TEST_ASSERT_FALSE(faGreenAllowed(true, true, true));     // jenuh + bahaya
+// --- kebijakan keluaran perangkat (M-01) -----------------------------------
+void test_fa_output_policy(void) {
+  // Normal: kering, tidak alarm, sensor valid -> hijau.
+  FaOutputs out = faOutputPolicy(false, false, FA_MODE_AUTO, false);
+  TEST_ASSERT_FALSE(out.red);
+  TEST_ASSERT_TRUE(out.green);
+  TEST_ASSERT_FALSE(out.buzzer);
+
+  // Basah memicu alarm -> merah menyala dan buzzer bising.
+  out = faOutputPolicy(true, true, FA_MODE_AUTO, false);
+  TEST_ASSERT_TRUE(out.red);
+  TEST_ASSERT_FALSE(out.green);
+  TEST_ASSERT_TRUE(out.buzzer);
+
+  // Gangguan sensor: alarm tetap menghasilkan keluaran merah + buzzer.
+  out = faOutputPolicy(false, true, FA_MODE_AUTO, true);
+  TEST_ASSERT_TRUE(out.red);
+  TEST_ASSERT_TRUE(out.buzzer);
+  TEST_ASSERT_FALSE(out.green);
+
+  // Mode senyap: buzzer mati, tapi LED merah tetap alarm.
+  out = faOutputPolicy(false, true, FA_MODE_SILENT, false);
+  TEST_ASSERT_TRUE(out.red);
+  TEST_ASSERT_FALSE(out.green);
+  TEST_ASSERT_FALSE(out.buzzer);
 }
 
 // --- sensor polarity ------------------------------------------------------
@@ -91,14 +109,6 @@ void test_fa_valid_delay_seconds(void) {
   TEST_ASSERT_FALSE(faValidDelaySeconds(201));
 }
 
-// --- energy integration --------------------------------------------------
-void test_fa_energy_increment_wh(void) {
-  // 5 V * 100 mA * 1 s = 5*0.1/3600 Wh.
-  TEST_ASSERT_DOUBLE_WITHIN(1e-9, 5.0 * 0.1 / 3600.0, faEnergyIncrementWh(5.0f, 100.0f, 1000UL));
-  // Zero dt -> 0.
-  TEST_ASSERT_DOUBLE_WITHIN(1e-12, 0.0, faEnergyIncrementWh(5.0f, 100.0f, 0UL));
-}
-
 // --- auth helpers --------------------------------------------------------
 void test_fa_auth_helpers(void) {
   char out[16];
@@ -126,22 +136,50 @@ void test_fa_mode_helpers(void) {
 
 // --- MQTT / Home Assistant contract --------------------------------------
 void test_fa_mqtt_contract(void) {
-  // Exactly nine entities, pinned ids.
+  // Exactly seven entities, pinned ids and (id, component) pairs; the INA219
+  // telemetry ids (power_mw, energy_wh) must not come back.
   size_t count = 0;
   const FaMqttEntity *e = faMqttEntities(&count);
   TEST_ASSERT_NOT_NULL(e);
-  TEST_ASSERT_EQUAL_size_t(9u, count);
-  const char *ids[9] = {"alarm", "wet", "sensor_raw", "sensor_v", "led_red", "led_green", "buzzer", "power_mw", "energy_wh"};
-  bool seen[9] = {false};
+  TEST_ASSERT_EQUAL_size_t(7u, count);
+  const char *ids[7] = {"alarm", "wet", "sensor_raw", "sensor_v", "led_red", "led_green", "buzzer"};
+  const char *components[7] = {"binary_sensor", "binary_sensor", "sensor", "sensor", "binary_sensor", "binary_sensor", "binary_sensor"};
+  bool seen[7] = {false};
   for (size_t i = 0; i < count; ++i) {
     TEST_ASSERT_NOT_NULL(e[i].id);
+    TEST_ASSERT_NOT_NULL(e[i].component);
     TEST_ASSERT_NOT_NULL(e[i].name);
     TEST_ASSERT_NOT_NULL(e[i].valueTemplate);
-    for (int j = 0; j < 9; ++j) {
+    if (strcmp(e[i].component, "binary_sensor") == 0) {
+      TEST_ASSERT_NOT_NULL(e[i].payloadOn);
+      TEST_ASSERT_NOT_NULL(e[i].payloadOff);
+    } else {
+      TEST_ASSERT_NULL(e[i].payloadOn);
+      TEST_ASSERT_NULL(e[i].payloadOff);
+    }
+    for (int j = 0; j < 7; ++j) {
       if (strcmp(e[i].id, ids[j]) == 0) seen[j] = true;
     }
   }
-  for (int j = 0; j < 9; ++j) TEST_ASSERT_TRUE_MESSAGE(seen[j], "missing MQTT entity id");
+  for (int j = 0; j < 7; ++j) TEST_ASSERT_TRUE_MESSAGE(seen[j], "missing MQTT entity id");
+
+  // Pinned (id, component) pairs for the seven surviving entities.
+  for (int j = 0; j < 7; ++j) {
+    bool found = false;
+    for (size_t i = 0; i < count; ++i) {
+      if (e[i].id && strcmp(e[i].id, ids[j]) == 0) {
+        TEST_ASSERT_EQUAL_STRING(components[j], e[i].component);
+        found = true;
+      }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(found, ids[j]);
+  }
+
+  // No INA219 telemetry id may survive in the catalog.
+  for (size_t i = 0; i < count; ++i) {
+    TEST_ASSERT_TRUE_MESSAGE(strcmp(e[i].id, "power_mw") != 0, "power_mw must be removed");
+    TEST_ASSERT_TRUE_MESSAGE(strcmp(e[i].id, "energy_wh") != 0, "energy_wh must be removed");
+  }
 
   // Backoff: 2 s initial, doubles up to the cap.
   TEST_ASSERT_EQUAL_UINT32(2000UL, faMqttNextBackoffMs(0));
@@ -155,12 +193,12 @@ void test_fa_mqtt_contract(void) {
   // shared via FA_MQTT_TOPIC_* constants between the topic generator and the
   // discovery config, so they cannot drift.
   char out[128];
-  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_TELE, "ab12cd", "ab12cd", out, sizeof(out)));
+  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_TELE, "ab12cd", "ab12cd", nullptr, out, sizeof(out)));
   TEST_ASSERT_EQUAL_STRING("floodalert/ab12cd/state", out);
-  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_LWT, "ab12cd", "ab12cd", out, sizeof(out)));
+  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_LWT, "ab12cd", "ab12cd", nullptr, out, sizeof(out)));
   TEST_ASSERT_EQUAL_STRING("floodalert/ab12cd/will", out);
-  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_DISCOVERY, "ab12cd", "power", out, sizeof(out)));
-  TEST_ASSERT_EQUAL_STRING("homeassistant/ab12cd/power/config", out);
+  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_DISCOVERY, "ab12cd", "alarm", "binary_sensor", out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING("homeassistant/binary_sensor/ab12cd/alarm/config", out);
 
   // Retained discovery config builds for an entity; its state topic must equal
   // the topic the device generates (cross-check, no drift).
@@ -168,15 +206,23 @@ void test_fa_mqtt_contract(void) {
   const FaMqttEntity *e0 = faMqttEntities(nullptr);
   const size_t cfgLen = faBuildDiscoveryConfig(&e0[0], "ab12cd", cfg, sizeof(cfg));
   TEST_ASSERT_TRUE(cfgLen > 0);
+  TEST_ASSERT_NOT_NULL(strstr(cfg, "payload_on"));
+  TEST_ASSERT_NOT_NULL(strstr(cfg, "payload_off"));
   cfg[cfgLen] = '\0';
   TEST_ASSERT_NOT_NULL(strstr(cfg, "\"unique_id\":\"floodalert_ab12cd_alarm\""));
   char stateTopic[128];
-  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_TELE, "ab12cd", "ab12cd", stateTopic, sizeof(stateTopic)));
+  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_TELE, "ab12cd", "ab12cd", nullptr, stateTopic, sizeof(stateTopic)));
   TEST_ASSERT_NOT_NULL(strstr(cfg, stateTopic));
   char lwtTopic[128];
-  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_LWT, "ab12cd", "ab12cd", lwtTopic, sizeof(lwtTopic)));
+  TEST_ASSERT_TRUE(faMqttTopic(FA_MQTT_LWT, "ab12cd", "ab12cd", nullptr, lwtTopic, sizeof(lwtTopic)));
   TEST_ASSERT_EQUAL_STRING("floodalert/ab12cd/will", lwtTopic);
   TEST_ASSERT_NOT_NULL(strstr(cfg, lwtTopic));
+
+  // Sensor numerik tidak membawa payload on/off.
+  char cfgSensor[1024];
+  const size_t cfgSensorLen = faBuildDiscoveryConfig(&e[2], "ab12cd", cfgSensor, sizeof(cfgSensor));
+  TEST_ASSERT_TRUE(cfgSensorLen > 0);
+  TEST_ASSERT_NULL(strstr(cfgSensor, "payload_on"));
 }
 
 
@@ -212,12 +258,11 @@ int main() {
   RUN_TEST(test_fa_adc_to_volts);
   RUN_TEST(test_fa_adc_to_volts_calibrated);
   RUN_TEST(test_fa_sensor_valid);
-  RUN_TEST(test_fa_green_allowed);
+  RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);
   RUN_TEST(test_fa_valid_threshold);
   RUN_TEST(test_fa_valid_delay_seconds);
-  RUN_TEST(test_fa_energy_increment_wh);
   RUN_TEST(test_fa_auth_helpers);
   RUN_TEST(test_fa_mode_helpers);
   RUN_TEST(test_fa_mqtt_contract);

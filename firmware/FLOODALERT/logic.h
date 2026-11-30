@@ -110,10 +110,22 @@ static inline bool faSensorValid(int raw) {
   return v > FA_SENSOR_RAIL_LSB && v < (FA_ADC_MAX - FA_SENSOR_RAIL_LSB);
 }
 
-// Hijau hanya menyala bila benar-benar normal: tidak basah, tidak alarm, dan
-// pembacaan sensor valid. Gangguan sensor menekan AMAN, bukan peringatan.
-static inline bool faGreenAllowed(bool wet, bool alarmOn, bool sensorFault) {
-  return !wet && !alarmOn && !sensorFault;
+// Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
+// merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
+// tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.
+// Gangguan sensor menekan hijau, bukan peringatan.
+struct FaOutputs {
+  bool red;
+  bool green;
+  bool buzzer;
+};
+
+static inline FaOutputs faOutputPolicy(bool wet, bool alarm, int mode, bool sensorFault) {
+  FaOutputs out;
+  out.red = alarm;
+  out.green = !wet && !alarm && !sensorFault;
+  out.buzzer = alarm && mode != FA_MODE_SILENT;
+  return out;
 }
 
 // Sensor polarity: some modules report LOW when wet, so invert maps raw ->
@@ -141,11 +153,6 @@ static inline bool faValidThreshold(int on, int off) {
 // Delay-off window bounds: 5..200 seconds.
 static inline bool faValidDelaySeconds(int seconds) {
   return seconds >= 5 && seconds <= 200;
-}
-
-// Energy increment for one sample: V * I * dt, dt in ms, I in mA, result Wh.
-static inline double faEnergyIncrementWh(float volts, float milliAmps, unsigned long dtMs) {
-  return (double)volts * ((double)milliAmps / 1000.0) * ((double)dtMs / 3600000.0);
 }
 
 // Format a 48-bit MAC as 12 lowercase hex chars + NUL.
@@ -284,28 +291,31 @@ static inline uint32_t faMqttNextBackoffMs(unsigned int failures) {
   return delay;
 }
 
-// MQTT / Home Assistant discovery entity: id, name, device class, unit and a
-// value template reading the device status payload.
+// MQTT / Home Assistant discovery entity: MQTT component platform, id, name,
+// device class, unit, value template, payload on/off.
 struct FaMqttEntity {
   const char *id;
+  const char *component;
   const char *name;
   const char *deviceClass;
   const char *unit;
   const char *valueTemplate;
+  const char *payloadOn;
+  const char *payloadOff;
 };
 
-// The nine pinned FLOODALERT HA discovery entities.
+// The seven pinned FLOODALERT HA discovery entities. Binary sensors (alarm,
+// wet, led_red, led_green, buzzer) use true/false payloads; plain sensors publish
+// numeric values through the value template.
 static inline const FaMqttEntity *faMqttEntities(size_t *count) {
   static const FaMqttEntity kEntities[] = {
-      {"alarm", "Alarm Banjir", "moisture", nullptr, "{{ value_json.alarm }}"},
-      {"wet", "Ketinggian Air", "moisture", "%", "{{ value_json.wet }}"},
-      {"sensor_raw", "Sensor Kadar", nullptr, nullptr, "{{ value_json.sensor_raw }}"},
-      {"sensor_v", "Sensor Tegangan", nullptr, "V", "{{ value_json.sensor_v }}"},
-      {"led_red", "LED Merah", nullptr, nullptr, "{{ value_json.led_red }}"},
-      {"led_green", "LED Hijau", nullptr, nullptr, "{{ value_json.led_green }}"},
-      {"buzzer", "Buzzer", nullptr, nullptr, "{{ value_json.buzzer }}"},
-      {"power_mw", "Daya", "power", "W", "{{ value_json.power_mw / 1000 }}"},
-      {"energy_wh", "Energi", "energy", "Wh", "{{ value_json.energy_wh }}"},
+      {"alarm", "binary_sensor", "Alarm Banjir", "moisture", nullptr, "{{ value_json.alarm }}", "true", "false"},
+      {"wet", "binary_sensor", "Ketinggian Air", "moisture", nullptr, "{{ value_json.wet }}", "true", "false"},
+      {"sensor_raw", "sensor", "Sensor Kadar", nullptr, nullptr, "{{ value_json.sensor_raw }}", nullptr, nullptr},
+      {"sensor_v", "sensor", "Sensor Tegangan", nullptr, "V", "{{ value_json.sensor_v }}", nullptr, nullptr},
+      {"led_red", "binary_sensor", "LED Merah", nullptr, nullptr, "{{ value_json.led_red }}", "true", "false"},
+      {"led_green", "binary_sensor", "LED Hijau", nullptr, nullptr, "{{ value_json.led_green }}", "true", "false"},
+      {"buzzer", "binary_sensor", "Buzzer", nullptr, nullptr, "{{ value_json.buzzer }}", "true", "false"},
   };
   if (count) *count = sizeof(kEntities) / sizeof(kEntities[0]);
   return kEntities;
@@ -339,6 +349,16 @@ static inline size_t faBuildDiscoveryConfig(const FaMqttEntity *entity, const ch
       prefix, node, FA_MQTT_TOPIC_STATE_SUFFIX);
   if (n == 0) return 0;
   pos = n;
+  if (entity->payloadOn) {
+    n = faAppendf(out, size, pos, ",\"payload_on\":\"%s\"", entity->payloadOn);
+    if (n == 0) return 0;
+    pos = n;
+  }
+  if (entity->payloadOff) {
+    n = faAppendf(out, size, pos, ",\"payload_off\":\"%s\"", entity->payloadOff);
+    if (n == 0) return 0;
+    pos = n;
+  }
   if (entity->deviceClass) {
     n = faAppendf(out, size, pos, ",\"device_class\":\"%s\"", entity->deviceClass);
     if (n == 0) return 0;
@@ -361,8 +381,10 @@ static inline size_t faBuildDiscoveryConfig(const FaMqttEntity *entity, const ch
 }
 
 // MQTT topic for the requested kind. Defaults: prefix "floodalert",
-// discoveryPrefix "homeassistant".
-static inline bool faMqttTopic(int kind, const char *node, const char *id, char *out, size_t size, const char *prefix = "floodalert", const char *discoveryPrefix = "homeassistant") {
+// discoveryPrefix "homeassistant". DISCOVERY uses the HA contract
+// <discovery_prefix>/<component>/<node>/<object>/config; TELE/LWT ignore the
+// component and use the plain device topic.
+static inline bool faMqttTopic(FaMqttTopicKind kind, const char *node, const char *id, const char *component, char *out, size_t size, const char *prefix = "floodalert", const char *discoveryPrefix = "homeassistant") {
   if (!out || size == 0) return false;
   const char *p = prefix ? prefix : "floodalert";
   const char *dp = discoveryPrefix ? discoveryPrefix : "homeassistant";
@@ -377,8 +399,8 @@ static inline bool faMqttTopic(int kind, const char *node, const char *id, char 
       w = snprintf(out, size, "%s/%s%s", p, node, FA_MQTT_TOPIC_LWT_SUFFIX);
       break;
     case FA_MQTT_DISCOVERY:
-      if (!node || !id) return false;
-      w = snprintf(out, size, "%s/%s/%s/config", dp, node, id);
+      if (!node || !id || !component) return false;
+      w = snprintf(out, size, "%s/%s/%s/%s/config", dp, component, node, id);
       break;
     default:
       return false;

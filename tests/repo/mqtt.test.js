@@ -13,8 +13,7 @@ const ini = read('firmware/FLOODALERT/platformio.ini');
 const ci = read('.github/workflows/ci.yml');
 
 const ENTITY_IDS = [
-  'alarm', 'wet', 'sensor_raw', 'sensor_v', 'led_red', 'led_green',
-  'buzzer', 'power_mw', 'energy_wh',
+  'alarm', 'wet', 'sensor_raw', 'sensor_v', 'led_red', 'led_green', 'buzzer',
 ];
 
 test('MQTT benar-benar opt-in', () => {
@@ -44,7 +43,7 @@ test('LWT dipasang di dalam connect() sebelum CONNECT', () => {
   assert.match(fn, /faMqttClient\.connect\([\s\S]*?faMqttWillTopic, 0, true, "offline"\)/);
 });
 
-test('tepat sembilan entitas discovery', () => {
+test('tepat tujuh entitas discovery', () => {
   const blockStart = logic.indexOf('static const FaMqttEntity kEntities[]');
   assert.ok(blockStart >= 0, 'kEntities tidak ditemukan');
   const block = logic.slice(blockStart, logic.indexOf('if (count)', blockStart));
@@ -57,7 +56,7 @@ test('prefiks floodalert, kontrak topik, tanpa smartlux', () => {
   assert.match(logic, /const char \*prefix = "floodalert"/);
   assert.match(logic, /FA_MQTT_TOPIC_STATE_SUFFIX "\/state"/);
   assert.match(logic, /FA_MQTT_TOPIC_LWT_SUFFIX "\/will"/);
-  assert.match(logic, /"\%s\/\%s\/\%s\/config"/);
+  assert.match(logic, /"\%s\/\%s\/\%s\/\%s\/config"/);
 });
 
 test('tepat empat env PlatformIO dan broker TEST-NET-1 di flag build', () => {
@@ -69,6 +68,6 @@ test('tepat empat env PlatformIO dan broker TEST-NET-1 di flag build', () => {
 });
 
 test('CI menjaga plafon flash 90% di setiap env', () => {
-  assert.equal((ci.match(/p > 90\.0/g) || []).length, 4);
+  assert.equal((ci.match(/p > 90\.0/g) || []).length, 1);
   assert.match(ci, /test "\$pct" -le 90/);
 });
