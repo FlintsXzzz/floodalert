@@ -10,7 +10,7 @@ Riset prior art dan daftar ide adopsi (sudah dinilai terhadap batasan desain di 
 
 ## Perintah verifikasi
 
-Enam perintah di `docs/QUALITY-BAR.md` adalah definisi selesai; jangan mengarang perintah lain.
+Enam perintah di `docs/QUALITY-BAR.md` adalah definisi selesai; jangan mengarang perintah lain. Verifikasi dulu, baru klaim selesai; hardware gate hanya lulus dengan bukti pengukuran nyata.
 
 ```
 arduino-cli compile --fqbn esp32:esp32:esp32 firmware/FLOODALERT
@@ -34,6 +34,7 @@ node --test tests/repo/*.test.js
 - Arduino CLI dan PlatformIO memakai paket LCD berbeda (`LiquidCrystal I2C` 1.1.2 vs `LiquidCrystal_I2C` 1.1.4) dan instalasi library terpisah. Jangan menyamakan versi tanpa menguji kedua jalur.
 - `firmware/FLOODALERT/.pio/` sudah ada di working tree dan di-gitignore; jangan commit artefak build atau `secrets.h`.
 - Angka RAB `Rp168.000`/`Rp203.000` dan placeholder proposal dikunci tes — jangan "merapikan" keduanya.
+- `/api/config` dan `/api/override` hanya POST; Origin yang dikirim harus cocok persis scheme + authority (`faOriginAllowed`), ditolak `Origin ditolak`; GET tidak boleh memutasi.
 
 ## Batasan desain yang mengikat
 
