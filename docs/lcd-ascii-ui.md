@@ -43,7 +43,7 @@ host. Renderer tetap di sketch karena bergantung pada objek LCD dan I²C.
 - `faLcdProgressBar(dst, dstSize, done)` — membentuk bilah 20 karakter
   `[####..............]`; `done` dibatasi 0–18 karakter `#`.
 - `faLcdChooseState(alarm, fault, samplesSeen, setupDone, elapsedMs)` — memilih
-  satu state dari.timeline; parameter alarm/fault/samples berasal dari logika
+  satu state dari timeline; parameter alarm/fault/samples berasal dari logika
   sensor yang sudah ada, bukan dari LCD.
 - `faLcdArtRow(art, frame, row)` — mengembalikan satu baris 20 karakter dari
   pustaka seni ASCII (delapan varian).

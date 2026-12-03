@@ -67,7 +67,7 @@ gangguan jaringan. Tidak ada `delay()` di dalam `loop()`.
 
 ```mermaid
 flowchart LR
- A["samplePower(): tiap 1000 ms"] --> B["hist: 60 sampel melingkar"]
+ A["sampleHistory(): tiap 1000 ms"] --> B["hist: 60 sampel melingkar"]
  B --> C["GET /api/history"]
  C --> D["drawChart(): canvas di monitor-preview.html"]
  D --> E["garis ambang + area + penanda merah/amber"]

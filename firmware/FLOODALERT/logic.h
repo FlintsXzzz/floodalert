@@ -6,7 +6,6 @@
 
 #pragma once
 
-#include <math.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -155,10 +154,12 @@ static inline bool faValidDelaySeconds(int seconds) {
   return seconds >= 5 && seconds <= 200;
 }
 
+// Lowercase hex digits shared by the MAC token and MQTT device-id formatters.
+static const char kHex[] = "0123456789abcdef";
+
 // Format a 48-bit MAC as 12 lowercase hex chars + NUL.
 static inline bool faFormatMacToken(uint64_t mac, char *out, size_t size) {
   if (!out || size < 13u) return false;
-  static const char kHex[] = "0123456789abcdef";
   for (int i = 11; i >= 0; --i) {
     out[i] = kHex[(unsigned)(mac & 0xFu)];
     mac >>= 4;
@@ -270,7 +271,6 @@ static inline bool faMqttConfigured(const char *broker) {
 // hold at least 7 bytes.
 static inline void faMqttDeviceId(uint64_t mac, char *out, size_t size) {
   if (!out || size < 7u) return;
-  static const char kHex[] = "0123456789abcdef";
   for (int i = 5; i >= 0; --i) {
     out[i] = kHex[(unsigned)(mac & 0xFu)];
     mac >>= 4;

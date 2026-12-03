@@ -244,7 +244,6 @@ void test_fa_mqtt_contract(void) {
   TEST_ASSERT_NULL(strstr(cfgSensor, "payload_on"));
 }
 
-
 static void test_fa_origin_allowed() {
   TEST_ASSERT_TRUE(faOriginAllowed("http://192.168.1.1", "192.168.1.1"));
   TEST_ASSERT_TRUE(faOriginAllowed("http://192.168.1.1:80", "192.168.1.1"));

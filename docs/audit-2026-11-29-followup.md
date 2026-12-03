@@ -39,7 +39,7 @@ Temuan dan perbaikan:
 6. **INA219 tidak tersedia (P2).** `p_mw` kini `-1` ketika INA tidak terdeteksi; dashboard menampilkan `N/A`, membedakan "tidak ada pengukuran" dari "daya nol nyata". Alias MQTT `power_mw` mengikuti sentinel yang sama.
 7. **Scan I²C (P2).** Alamat terdeteksi dicetak ke Serial; pesan eksplisit bila tidak ada perangkat.
 
-Yang dipertahankan karena sudah benar:诊断 sensor fault (`sensor_fault`, `SENSOR?`), tidak ada `delay()` di `loop()`, median 5 sampel + subsampling 5 ms, validasi NVS 10–20% dan 5–200 s dengan dirty-check, 23 kunci status, CSP ketat, payload MQTT tanpa duplikasi kunci, OTA opt-in, dan batas PROGMEM.
+Yang dipertahankan karena sudah benar: diagnostik sensor fault (`sensor_fault`, `SENSOR?`), tidak ada `delay()` di `loop()`, median 5 sampel + subsampling 5 ms, validasi NVS 10–20% dan 5–200 s dengan dirty-check, 23 kunci status, CSP ketat, payload MQTT tanpa duplikasi kunci, OTA opt-in, dan batas PROGMEM.
 
 ## Tinjauan keamanan
 
@@ -201,7 +201,6 @@ GIT STATUS:
 FINAL ASSESSMENT:
 - READY FOR HARDWARE VALIDATION
 ```
-
 
 ## Audit regresi pasca-pemutakhiran (2026-11-29)
 

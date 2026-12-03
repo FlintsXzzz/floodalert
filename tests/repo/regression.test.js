@@ -1,4 +1,4 @@
-// Statische regressietests (tanpa HTTP-integratietests).
+// Tes regresi statis (tanpa uji integrasi HTTP).
 // Tes ini memeriksa kontrak teks sumber; perilaku pure helper ada di tests/native.
 'use strict';
 
@@ -12,8 +12,9 @@ const ino = fs.readFileSync(path.join(root, 'firmware', 'FLOODALERT', 'FLOODALER
 const webui = fs.readFileSync(path.join(root, 'firmware', 'FLOODALERT', 'web_ui.h'), 'utf8');
 const logic = fs.readFileSync(path.join(root, 'firmware', 'FLOODALERT', 'logic.h'), 'utf8');
 const nativeTest = fs.readFileSync(path.join(root, 'tests', 'native', 'test', 'test_logic', 'test_logic.cpp'), 'utf8');
-const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-const security = fs.readFileSync(path.join(root, '.github', 'SECURITY.md'), 'utf8');
+// File wajib ada (readFileSync melempar bila hilang); kontennya tidak dipakai di sini.
+fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+fs.readFileSync(path.join(root, '.github', 'SECURITY.md'), 'utf8');
 
 function section(source, start, end) {
   const a = source.indexOf(start);

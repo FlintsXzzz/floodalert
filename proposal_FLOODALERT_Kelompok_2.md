@@ -460,7 +460,7 @@ Anggaran di atas belum termasuk ongkos kirim dan kemungkinan perubahan harga. Ka
 3. Tangan harus kering ketika mengoperasikan rangkaian atau mengukur dengan multimeter.
 4. Sambungan diperiksa dahulu sebelum sumber daya dipasang untuk menghindari hubung singkat.
 5. Penyolderan, jika diperlukan, dilakukan di bawah pengawasan guru dengan ventilasi yang baik.
-6. Multimeter digunakan pada rentang pengukuran yang sesuai;terminal ampermeter tidak boleh dipasang paralel dengan sumber tegangan.
+6. Multimeter digunakan pada rentang pengukuran yang sesuai; terminal ampermeter tidak boleh dipasang paralel dengan sumber tegangan.
 7. Setelah percobaan, sensor dibilas dan dikeringkan untuk mengurangi kerak dan korosi.
 8. Baterai atau power bank dilepas setelah penggunaan dan disimpan pada tempat kering.
 9. Gunakan hanya satu sumber 5 V yang teregulasi. Keluaran dua modul konverter tidak boleh disambung paralel, dan tegangan 5 V tidak boleh masuk ke pin 3V3 ESP32.

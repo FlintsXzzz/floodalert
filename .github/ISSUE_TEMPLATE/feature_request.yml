@@ -6,9 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Lingkup repositori ini adalah proposal, bukan firmware atau enclosure.
-        Nyatakan dengan jelas apakah usulan Anda mengubah keputusan desain yang
-        sudah mengikat (lihat `AGENTS.md`).
+        Template ini untuk usulan perubahan proposal; repositori juga memuat
+        firmware, CI, dan enclosure. Nyatakan dengan jelas apakah usulan Anda
+        mengubah keputusan desain yang sudah mengikat (lihat `AGENTS.md`).
   - type: textarea
     id: usulan
     attributes:

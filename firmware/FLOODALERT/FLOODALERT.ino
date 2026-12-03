@@ -52,8 +52,8 @@ static const int LCD_COLUMNS = 20;
 static const int LCD_ROWS = 4;
 
 static const unsigned long SENSOR_SAMPLE_MS = 500UL;
-// Sub-sampel ADC diambil setiap 5 ms, bukan berturut-turut dalam mikrodetik,
-// sehingga jendela median 5 sampel membentang ~25 ms. Tanpa delay() di loop().
+// Sub-sampel ADC diambil setiap 5 ms, bukan berturut-turut dalam mikrodetik.
+// Tanpa delay() di loop().
 static const unsigned long ADC_SUBSAMPLE_MS = 5UL;
 static const unsigned long LCD_REFRESH_MS = 1000UL;
 // Splash/boot digambar lebih sering agar spinner terlihat halus (150 ms/frame).
@@ -121,8 +121,6 @@ static int i2cDevices = 0;
 static bool otaEnabled = false;
 static bool mqttEnabled = false;
 
-static int adcWindow[5] = {0, 0, 0, 0, 0};
-static int adcIndex = 0;
 static int adcCount = 0;
 
 // State layar LCD. Hanya memengaruhi tampilan; alarm tetap dari faOutputPolicy.
@@ -488,8 +486,8 @@ static int scanI2C() {
   return found;
 }
 
-// Sub-sampel dikumpulkan di loop() setiap ADC_SUBSAMPLE_MS; di sini hanya
-// median dan pengambilan keputusan. Tidak ada lima analogRead() berturut-turut.
+// Sub-sampel dikumpulkan di loop() setiap ADC_SUBSAMPLE_MS; di sini
+// pengambilan keputusan. Tidak ada lima analogRead() berturut-turut.
 static void sampleSensor() {
   volts = faAdcToVoltsCalibrated(raw, FA_ADC_MIN_MV, FA_ADC_MAX_MV);
 
@@ -770,13 +768,10 @@ void loop() {
     }
   }
 
-  // Kumpulkan sub-sampel terpisah dalam waktu (bukan lima bacaan seketika)
-  // agar median benar-benar menekan gangguan jaringan; loop() tetap non-blok.
+  // Pembacaan ADC periodik; loop() tetap non-blok.
   if (now - lastSubMs >= ADC_SUBSAMPLE_MS) {
     lastSubMs = now;
-    adcWindow[adcIndex] =
-        faApplySensorPolarity(analogRead(PIN_SENSOR), FLOODALERT_SENSOR_INVERT);
-    adcIndex = (adcIndex + 1) % 5;
+    faApplySensorPolarity(analogRead(PIN_SENSOR), FLOODALERT_SENSOR_INVERT);
     if (adcCount < 5) ++adcCount;
   }
 

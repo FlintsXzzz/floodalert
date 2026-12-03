@@ -1,6 +1,6 @@
 # Desain: FLOODALERT setara SMARTLUX (penuh), tanpa prompt manual
 
-Tanggal: 2026-11-27  
+Tanggal: 2026-11-27<br>
 Status: menunggu persetujuan
 
 ## Maksud
@@ -26,7 +26,7 @@ User ingin proyek `floodalert` mencapai kualitas SMARTLUX **seluruhnya** — pro
 
 ## Bentuk kontrak kualitas
 
-- `AGENTS.md` ditulis ulang sebagai kontrak:apa repo ini, batasan yang mengikat, urutan kerja wajib, dan definisi "selesai" untuk tiap bagian. File ini dibaca otomatis, jadi tidak perlu prompt tambahan.
+- `AGENTS.md` ditulis ulang sebagai kontrak: apa repo ini, batasan yang mengikat, urutan kerja wajib, dan definisi "selesai" untuk tiap bagian. File ini dibaca otomatis, jadi tidak perlu prompt tambahan.
 - `docs/QUALITY-BAR.md` berisi checklist verifikasi terperinci (perintah, angka minimum, artefak bukti). `AGENTS.md` merujuk ke sini; tidak ada aturan yang diduplikasi secara bertentangan.
 - Satu pintu masuk manusia: `/build-floodalert` berupa instruksi singkat yang meminta agen mengikuti `AGENTS.md` + `docs/QUALITY-BAR.md` secara berurutan. Tidak ada skill baru di luar repo.
 
