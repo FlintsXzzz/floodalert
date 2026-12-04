@@ -239,7 +239,9 @@ LED hijau tetap padam; buzzer hanya menyala bila ada keputusan alarm air nyata.
 +--------------------+
 ```
 
-Jumlah sampel berasal dari `adcCount`, bukan perkiraan.
+Jumlah sampel berasal dari `adcWindow.count`, bukan perkiraan; nilai sensor
+memakai median `adcWindow.samples`, dan `raw` hanya diperbarui bila
+`faSampleWindowReady(&adcWindow)` true.
 
 ## 5. Bahasa desain ASCII
 
@@ -303,8 +305,8 @@ alamat hasil probing (0x27 atau 0x3F bila memang terdeteksi).
   hilang, refresh berikutnya kembali ke state yang sesuai waktu.
 - Sensor fault menggantikan diagnostik/ready/monitor, tetapi tidak dilaporkan
   sebagai `AIR TINGGI!`.
-- `SENSOR INIT` diprioritaskan saat `adcCount < 5`, walaupun nilai fault sudah
-  diketahui, agar pengguna melihat alasan (sampel belum cukup).
+- `SENSOR INIT` diprioritaskan saat `!faSampleWindowReady(&adcWindow)`, walaupun
+  nilai fault sudah diketahui, agar pengguna melihat alasan (sampel belum cukup).
 - Tidak ada transisi yang memanggil `lcd.clear()` atau menulis seluruh layar.
 
 ## 9. Integrasi dengan loop

@@ -88,6 +88,39 @@ static inline int faMedian5(const int *samples, int n) {
   return c[n / 2];
 }
 
+// Fixed-size ring of recent ADC subsamples. The median is only exposed once
+// the window is full: a partially filled buffer must never be mistaken for a
+// valid reading, and no dynamic allocation is used. Reset happens at boot.
+struct FaSampleWindow {
+  int samples[5];
+  int index;
+  int count;
+};
+
+static inline void faSampleWindowReset(FaSampleWindow *w) {
+  if (!w) return;
+  w->index = 0;
+  w->count = 0;
+  for (int i = 0; i < 5; ++i) w->samples[i] = 0;
+}
+
+static inline void faSampleWindowPush(FaSampleWindow *w, int value) {
+  if (!w) return;
+  w->samples[w->index] = faClampAdc(value);
+  w->index = (w->index + 1) % 5;
+  if (w->count < 5) ++w->count;
+}
+
+static inline bool faSampleWindowReady(const FaSampleWindow *w) {
+  return w != nullptr && w->count >= 5;
+}
+
+// Median of the full window, or 0 while the window is still filling.
+static inline int faSampleWindowMedian(const FaSampleWindow *w) {
+  if (!faSampleWindowReady(w)) return 0;
+  return faMedian5(w->samples, 5);
+}
+
 // Map a clamped ADC reading to volts against the reference (full-scale model).
 static inline float faAdcToVolts(int raw, float vref) {
   return ((float)faClampAdc(raw) * vref) / (float)FA_ADC_MAX;
@@ -142,9 +175,12 @@ static inline bool faWetDecision(int raw, int on, int off, bool wasWet) {
 }
 
 // A threshold pair is valid when the hysteresis gap stays within 10..20% of
-// SENSOR_ON, boundaries inclusive.
+// SENSOR_ON, boundaries inclusive, and both values are inside the 12-bit ADC
+// range. An `on` above FA_ADC_MAX would be accepted by the gap check but could
+// never be reached, silently disabling flood detection.
 static inline bool faValidThreshold(int on, int off) {
-  if (on <= 0) return false;
+  if (on <= 0 || on > FA_ADC_MAX) return false;
+  if (off < 0 || off >= on) return false;
   const double gapPct = ((double)on - (double)off) * 100.0 / (double)on;
   return gapPct >= 10.0 - 1e-9 && gapPct <= 20.0 + 1e-9;
 }
@@ -152,6 +188,39 @@ static inline bool faValidThreshold(int on, int off) {
 // Delay-off window bounds: 5..200 seconds.
 static inline bool faValidDelaySeconds(int seconds) {
   return seconds >= 5 && seconds <= 200;
+}
+
+// Authentication backoff: two free attempts, then 1s, 2s, 4s ... capped at
+// 60s. Returns the lockout window in milliseconds (0 = proceed now). A
+// permanent lockout is avoided so a remote attacker cannot brick the device.
+static inline unsigned long faAuthBackoffMs(int failures) {
+  if (failures <= 2) return 0UL;
+  const int shift = failures - 3;
+  if (shift >= 6) return 60000UL;
+  return 1000UL << shift;
+}
+
+// OTA password policy: 12..64 chars, at least three of four character
+// classes, and not a single repeated character. Length alone is not enough.
+static inline bool faValidOtaPass(const char *pass) {
+  if (!pass) return false;
+  const size_t n = strlen(pass);
+  if (n < 12u || n > 64u) return false;
+  bool lower = false, upper = false, digit = false, other = false;
+  for (size_t i = 0; i < n; ++i) {
+    const unsigned char c = (unsigned char)pass[i];
+    if (c >= 'a' && c <= 'z') lower = true;
+    else if (c >= 'A' && c <= 'Z') upper = true;
+    else if (c >= '0' && c <= '9') digit = true;
+    else other = true;
+  }
+  const int classes = (lower ? 1 : 0) + (upper ? 1 : 0) +
+                      (digit ? 1 : 0) + (other ? 1 : 0);
+  if (classes < 3) return false;
+  for (size_t i = 1; i < n; ++i) {
+    if (pass[i] != pass[0]) return true;
+  }
+  return false;
 }
 
 // Lowercase hex digits shared by the MAC token and MQTT device-id formatters.

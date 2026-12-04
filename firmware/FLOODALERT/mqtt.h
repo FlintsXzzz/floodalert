@@ -20,7 +20,9 @@ static const char FA_MQTT_BROKER[] = "";
 
 static const unsigned long FA_MQTT_PUBLISH_MS = 2000UL;
 static const uint16_t FA_MQTT_BUFFER_SIZE = 1536u;
-static const uint16_t FA_MQTT_TCP_TIMEOUT_S = 2u;
+// WiFiClient::setTimeout() memakai milidetik; nilai 2 di sini berarti 2 ms
+// dan membuat handshake TCP nyaris selalu gagal.
+static const uint16_t FA_MQTT_TCP_TIMEOUT_MS = 2000u;
 
 static WiFiClient faMqttTcp;
 static PubSubClient faMqttClient(faMqttTcp);
@@ -46,7 +48,7 @@ static void mqttInit(const char *node) {
               sizeof(faMqttWillTopic));
   faMqttClient.setServer(FA_MQTT_BROKER, 1883);
   faMqttClient.setBufferSize(FA_MQTT_BUFFER_SIZE);
-  faMqttTcp.setTimeout(FA_MQTT_TCP_TIMEOUT_S);
+  faMqttTcp.setTimeout(FA_MQTT_TCP_TIMEOUT_MS);
 }
 
 // Konfigurasi discovery dikirim retained setelah CONNECT, sebelum telemetri.

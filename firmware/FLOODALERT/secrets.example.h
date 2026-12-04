@@ -14,16 +14,19 @@
 // #define FLOODALERT_SSID "GANTI_SSID"
 // #define FLOODALERT_PASS "GANTI_PASSWORD"
 
-// Token dashboard (opsional). Tanpa ini, firmware memakai 12 digit hex MAC dan
-// mencetak perintah enroll `curl -d t=<token> http://floodalert.local/` di
-// Serial (POST, token di badan request). Token turunan MAC dapat dihitung orang
-// di LAN: pakai hanya untuk demo tepercaya.
-// Aturan token: 1-64 karakter, huruf/angka/_/-/. (tanpa Base64).
+// Token dashboard (opsional). Tanpa ini, firmware MEMBUAT token acak 128-bit
+// (esp_random()) sekali, menyimpannya di NVS, TIDAK mencetaknya ke Serial.
+// Pada boot pertama (belum pernah enroll) token sementara ditampilkan di LCD
+// `TOKEN (CATAT)` sampai Anda menyerahkan sekali lewat POST; setelah itu token
+// tetap. Aturan token bila didefinisikan manual: 1-64 karakter huruf/angka/_/-/.
+// (tanpa Base64). PENTING: ganti token di LCD hanya di LAN tepercaya.
 // #define FLOODALERT_TOKEN "ganti-token-panjang-dan-unik"
 
-// Sandi OTA (opt-in, Task 4). Hanya aktif bila define ini ada dan >=8 karakter.
-// JANGAN memakai FLOODALERT_TOKEN sebagai sandi OTA.
-// #define FLOODALERT_OTA_PASS "ganti-sandi-ota-panjang"
+// Sandi OTA (opt-in, Task 4). Hanya aktif bila define ini ada, panjang 12-64,
+// memuat >=3 dari 4 kelas (huruf kecil, huruf besar, angka, simbol), dan tidak
+// satu karakter berulang. JANGAN memakai FLOODALERT_TOKEN sebagai sandi OTA.
+// Tidak ada firmware signing OTA; LAN tepercaya saja.
+// #define FLOODALERT_OTA_PASS "Ci-0ta-Passw0rd!"
 
 // MQTT + Home Assistant discovery (opt-in, Task 4). Tanpa define ini, kode MQTT
 // tidak dikompilasi sama sekali. WiFiClient ESP32 tidak menyelesaikan ".local":

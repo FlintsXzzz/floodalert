@@ -16,17 +16,17 @@
 #include "logic.h"
 #include "web_ui.h"
 
+// secrets.h harus lebih dulu: guard OTA/MQTT di bawah membaca define darinya.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+
 #if defined(FLOODALERT_OTA_PASS)
 #include <ArduinoOTA.h>
-static const size_t OTA_PASS_LEN = sizeof(FLOODALERT_OTA_PASS) - 1u;
 #endif
 
 #if !defined(FLOODALERT_ENABLE_MQTT)
 static inline void mqttLoop() {}
-#endif
-
-#if __has_include("secrets.h")
-#include "secrets.h"
 #endif
 
 #ifndef FLOODALERT_SSID
@@ -69,8 +69,8 @@ static const unsigned long HIST_SAMPLE_MS = 1000UL;
 static const int HIST_LEN = 60;
 
 // Contoh nilai, BUKAN hasil pengukuran. Kalibrasi dan simpan ke NVS.
-static const int SENSOR_ON_EXAMPLE = 1600;
-static const int SENSOR_OFF_EXAMPLE = 1360;  // selisih 15% dari SENSOR_ON
+static const int SENSOR_ON_EXAMPLE = 2600;
+static const int SENSOR_OFF_EXAMPLE = 2210;  // selisih 15% dari SENSOR_ON
 static const int DELAY_DEFAULT_S = 30;
 
 static const char COOKIE_NAME[] = "floodalert_auth";
@@ -121,7 +121,7 @@ static int i2cDevices = 0;
 static bool otaEnabled = false;
 static bool mqttEnabled = false;
 
-static int adcCount = 0;
+static FaSampleWindow adcWindow;
 
 // State layar LCD. Hanya memengaruhi tampilan; alarm tetap dari faOutputPolicy.
 typedef FaLcdState LcdUiState;
@@ -145,6 +145,11 @@ static unsigned long lastHistMs = 0;
 static unsigned long lastLcdMs = 0;
 static unsigned long lastSaveMs = 0;
 static unsigned long lastActionMs = 0;
+
+// Throttle percobaan autentikasi (terpisah dari action gate).
+static unsigned int authFailures = 0;
+static unsigned long authBlockedUntilMs = 0;
+static bool tokenEnrolled = false;
 
 static const char *onOff(bool value) { return value ? "true" : "false"; }
 static const char *netKey() {
@@ -173,8 +178,12 @@ static void registerMdns() {
 
 static void otaSetup() {
 #if defined(FLOODALERT_OTA_PASS)
-  if (OTA_PASS_LEN < 8u) {
-    Serial.println("OTA tidak aktif: sandi kurang dari 8 karakter");
+  if (!faValidOtaPass(FLOODALERT_OTA_PASS)) {
+    Serial.println("OTA tidak aktif: sandi lemah (min 12 karakter, 3 kelas)");
+    return;
+  }
+  if (strcmp(FLOODALERT_OTA_PASS, tokenValue) == 0) {
+    Serial.println("OTA tidak aktif: sandi sama dengan token dashboard");
     return;
   }
   ArduinoOTA.setPort(8266);  // bawaan core adalah 3232; kontrak memakai 8266
@@ -203,16 +212,49 @@ static void sendHeaders() {
   server.sendHeader("Cache-Control", "no-store");
 }
 
+static bool authAllowedNow() {
+  if (authBlockedUntilMs == 0) return true;
+  return (long)(millis() - authBlockedUntilMs) >= 0;
+}
+
+static void authNoteFailure() {
+  if (authFailures < 1000u) ++authFailures;
+  const unsigned long backoff = faAuthBackoffMs((int)authFailures);
+  authBlockedUntilMs = (backoff == 0) ? 0 : (millis() + backoff);
+}
+
+static void authNoteSuccess() {
+  authFailures = 0;
+  authBlockedUntilMs = 0;
+}
+
+static void sendAuthThrottled() {
+  unsigned long waitS = 1;
+  const long remaining = (long)(authBlockedUntilMs - millis());
+  if (remaining > 0) waitS = ((unsigned long)remaining + 999UL) / 1000UL;
+  char retry[12];
+  snprintf(retry, sizeof(retry), "%lu", waitS);
+  server.sendHeader("Retry-After", retry);
+  sendHeaders();
+  server.send(429, "text/plain; charset=utf-8", "Terlalu banyak percobaan");
+}
+
 static bool authorized() {
+  if (!authAllowedNow()) {
+    sendAuthThrottled();
+    return false;
+  }
   char cookie[65];
   if (!faFindCookieValue(server.header("Cookie").c_str(), COOKIE_NAME,
                          cookie, sizeof(cookie)) ||
       !faValidCookieValue(cookie, sizeof(cookie) - 1) ||
       !faTokenEquals(cookie, tokenValue)) {
+    authNoteFailure();
     sendHeaders();
     server.send(401, "text/plain; charset=utf-8", "Token tidak valid");
     return false;
   }
+  authNoteSuccess();
   return true;
 }
 
@@ -264,9 +306,16 @@ static void handleRoot() {
       server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
       return;
     }
+    if (!authAllowedNow()) {
+      sendAuthThrottled();
+      return;
+    }
     const String presented = server.arg("t");
     if (faValidCookieValue(presented.c_str(), 64) &&
         faTokenEquals(presented.c_str(), tokenValue)) {
+      authNoteSuccess();
+      prefs.putBool("enrolled", true);
+      tokenEnrolled = true;
       char header[128];
       snprintf(header, sizeof(header),
                "%s=%s; HttpOnly; SameSite=Strict; Path=/",
@@ -277,6 +326,7 @@ static void handleRoot() {
       server.send(302, "text/plain; charset=utf-8", "Token tersimpan");
       return;
     }
+    authNoteFailure();
   }
   sendHeaders();
   server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
@@ -290,7 +340,7 @@ static bool buildStatusJson(char *buf, size_t size, bool mqttExtras) {
   // argumen untuk %s tail (menghindari -Wformat-extra-args).
   char aliasTail[48];
   if (mqttExtras) {
-    snprintf(aliasTail, sizeof(aliasTail), ",\"led_red\":%s,\"led_green\":%s}",
+    snprintf(aliasTail, sizeof(aliasTail), ",\"led_red\":%s,\"led_green\":%s",
              onOff(redOn), onOff(greenOn));
   } else {
     aliasTail[0] = '\0';
@@ -560,7 +610,7 @@ static void refreshLcd() {
   const bool setupDone = (bootPhase == BOOT_READY);
   const unsigned long elapsed = faLcdElapsedMs();
   const unsigned long spinMs = millis() - lcdBootMs;
-  lcdState = faLcdChooseState(alarmOn, sensorFault, adcCount >= 5, setupDone, elapsed);
+  lcdState = faLcdChooseState(alarmOn, sensorFault, faSampleWindowReady(&adcWindow), setupDone, elapsed);
 
   switch (lcdState) {
     case FA_LCD_SPLASH:  // SCREEN 1 - POWER ON
@@ -599,14 +649,19 @@ static void refreshLcd() {
     case FA_LCD_SENSOR_INIT:
       snprintf(src[0], sizeof(src[0]), "    SENSOR INIT");
       snprintf(src[1], sizeof(src[1]), "  MEDIAN-5 FILTER");
-      snprintf(src[2], sizeof(src[2]), "SAMPLES:%d/5", adcCount);
+      snprintf(src[2], sizeof(src[2]), "SAMPLES:%d/5", adcWindow.count);
       snprintf(src[3], sizeof(src[3]), "     WAITING...");
       break;
     case FA_LCD_READY:  // SCREEN 5 - SYSTEM READY (hanya setelah validasi)
       snprintf(src[0], sizeof(src[0]), "FLOODALERT ONLINE");
       snprintf(src[1], sizeof(src[1]), "SYSTEM READY");
-      snprintf(src[2], sizeof(src[2]), "MONITORING WATER");
-      snprintf(src[3], sizeof(src[3]), "STATUS: STANDBY");
+      if (!tokenEnrolled) {
+        snprintf(src[2], sizeof(src[2]), "TOKEN (CATAT):");
+        snprintf(src[3], sizeof(src[3]), "%.16s", tokenValue);
+      } else {
+        snprintf(src[2], sizeof(src[2]), "MONITORING WATER");
+        snprintf(src[3], sizeof(src[3]), "STATUS: STANDBY");
+      }
       break;
     case FA_LCD_ALARM:
       snprintf(src[0], sizeof(src[0]), "!!! WATER ALERT !!!");
@@ -665,16 +720,27 @@ void setup() {
 
   const uint64_t mac = ESP.getEfuseMac();
   faMqttDeviceId(mac, nodeId, sizeof(nodeId));
-#if defined(FLOODALERT_TOKEN)
-  snprintf(tokenValue, sizeof(tokenValue), "%s", FLOODALERT_TOKEN);
-#else
-  faFormatMacToken(mac, tokenValue, sizeof(tokenValue));
-#endif
-  Serial.print("Token dashboard: "); Serial.println(tokenValue);
-  Serial.print("Enroll: curl -d t="); Serial.print(tokenValue);
-  Serial.println(" http://floodalert.local/");
 
   prefs.begin("floodalert", false);
+
+  // Token acak per perangkat, bukan turunan MAC. Disimpan di NVS dan
+  // ditampilkan di LCD sampai enrolmen pertama; tidak pernah dicetak ke Serial.
+#if defined(FLOODALERT_TOKEN)
+  snprintf(tokenValue, sizeof(tokenValue), "%s", FLOODALERT_TOKEN);
+  tokenEnrolled = true;
+#else
+  const String storedToken = prefs.getString("token", "");
+  if (storedToken.length() < 16) {
+    const uint64_t r = ((uint64_t)esp_random() << 32) | (uint64_t)esp_random();
+    snprintf(tokenValue, sizeof(tokenValue), "%016llx", (unsigned long long)r);
+    prefs.putString("token", tokenValue);
+    tokenEnrolled = false;
+  } else {
+    snprintf(tokenValue, sizeof(tokenValue), "%s", storedToken.c_str());
+    tokenEnrolled = prefs.getBool("enrolled", false);
+  }
+#endif
+
   sensorOn = prefs.getInt("sensor_on", SENSOR_ON_EXAMPLE);
   sensorOff = prefs.getInt("sensor_off", SENSOR_OFF_EXAMPLE);
   if (!faValidThreshold(sensorOn, sensorOff)) {
@@ -768,11 +834,16 @@ void loop() {
     }
   }
 
-  // Pembacaan ADC periodik; loop() tetap non-blok.
+  // Pembacaan ADC periodik; loop() tetap non-blok. Setiap subsample masuk ke
+  // jendela tetap; `raw` hanya diperbarui saat jendela penuh agar median-5
+  // tidak pernah memakai buffer yang belum lengkap.
   if (now - lastSubMs >= ADC_SUBSAMPLE_MS) {
     lastSubMs = now;
-    faApplySensorPolarity(analogRead(PIN_SENSOR), FLOODALERT_SENSOR_INVERT);
-    if (adcCount < 5) ++adcCount;
+    faSampleWindowPush(&adcWindow, analogRead(PIN_SENSOR));
+    if (faSampleWindowReady(&adcWindow)) {
+      raw = faApplySensorPolarity(faSampleWindowMedian(&adcWindow),
+                                  FLOODALERT_SENSOR_INVERT);
+    }
   }
 
   if (now - lastSensorMs >= SENSOR_SAMPLE_MS) {

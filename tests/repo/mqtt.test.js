@@ -27,11 +27,11 @@ test('MQTT benar-benar opt-in', () => {
   assert.match(ino, /#if !defined\(FLOODALERT_ENABLE_MQTT\)/);
 });
 
-test('buffer 1536 B dan timeout TCP 2 s benar-benar dipakai', () => {
+test('buffer 1536 B dan timeout TCP 2000 ms benar-benar dipakai', () => {
   assert.match(mqtt, /FA_MQTT_BUFFER_SIZE = 1536u/);
-  assert.match(mqtt, /FA_MQTT_TCP_TIMEOUT_S = 2u/);
+  assert.match(mqtt, /FA_MQTT_TCP_TIMEOUT_MS = 2000u/);
   assert.match(mqtt, /setBufferSize\(FA_MQTT_BUFFER_SIZE\)/);
-  assert.match(mqtt, /setTimeout\(FA_MQTT_TCP_TIMEOUT_S\)/);
+  assert.match(mqtt, /setTimeout\(FA_MQTT_TCP_TIMEOUT_MS\)/);
 });
 
 test('LWT dipasang di dalam connect() sebelum CONNECT', () => {

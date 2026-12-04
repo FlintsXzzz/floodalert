@@ -54,7 +54,7 @@ sequenceDiagram
  participant O as LED/buzzer/LCD
  L->>ADC: tiap 5 ms — satu sub-sampel
  ADC-->>L: adcWindow[5] terisi bertahap
- L->>S: tiap 500 ms — median + validitas + histeresis
+ L->>S: tiap 500 ms (setelah 5 subsampel × 5 ms) — median-of-5 + validitas + histeresis
  S-->>O: GPIO26/27/25 diperbarui
  L->>O: tiap 1000 ms — refresh LCD dan sampel riwayat
  L->>L: tiap 60000 ms — persistState jika ada perubahan

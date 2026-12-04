@@ -7,7 +7,7 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 ### 1. Guard Proposal
 
 - Perintah: blok `bash` di `.github/workflows/ci.yml` pada job `proposal-guard`, dijalankan lokal maupun lewat CI.
-- Kondisi lulus: semua pemeriksaan lolos — BAB I–V, placeholder logo, placeholder `[Isi]`, RAB Rp193.000/Rp228.000, tanpa `†L`, tanpa CJK, baris maksimal 10000 karakter.
+- Kondisi lulus: semua pemeriksaan lolos — BAB I–V, placeholder logo, placeholder `[Isi]`, RAB Rp168.000/Rp203.000, tanpa `†L`, tanpa CJK, baris maksimal 10000 karakter.
 - Artefak bukti: output `Pemeriksaan proposal lulus`.
 
 ### 2. Compile Arduino CLI
@@ -65,7 +65,7 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 - Delapan varian seni ASCII 20×4 tersedia lewat `faLcdArtRow()`; semua frame diuji panjangnya dan rentang byte ASCII-nya.
 - Hardware check menampilkan hasil nyata: `ESP32 : OK` hanya bila kode berjalan, `LCD 2004 : OK/NO` dari `lcdOk`, dan `SENSOR : CHECK` sampai validasi selesai. Siap (`STATUS: STANDBY`) hanya setelah sensor divalidasi.
 - Alarm air mendahului splash/boot; sensor rusak tidak pernah ditampilkan sebagai alarm air; `refreshLcd()` tidak memanggil keputusan alarm atau `digitalWrite()`.
-- Tes native 20 kasus (5 khusus LCD), tes repo 64 kasus (12 khusus LCD/boot/CI). Ini bukti statis/runtime host, bukan bukti modul LCD fisik; gate LCD tetap PENDING.
+- Tes native 30 kasus (23 lapisan murni + 7 keputusan 4-tingkat dorman di `test_logic4`, tidak dikompilasi ke firmware), tes repo 73 kasus. Ini bukti statis/runtime host, bukan bukti modul LCD fisik; gate LCD tetap PENDING.
 
 ### Pembaruan 2026-11-29 (LCD 2004)
 

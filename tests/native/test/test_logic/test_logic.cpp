@@ -112,6 +112,63 @@ void test_fa_valid_threshold(void) {
   TEST_ASSERT_TRUE(faValidThreshold(2000, 1600));  // 20% gap, boundary -> accept
   TEST_ASSERT_FALSE(faValidThreshold(1800, 2000));
   TEST_ASSERT_FALSE(faValidThreshold(5000, 100));
+  // Batas atas ADC: nilai di luar 0..4095 tidak boleh diterima.
+  TEST_ASSERT_TRUE(faValidThreshold(4095, 3481));   // 15% gap, tepat di batas
+  TEST_ASSERT_FALSE(faValidThreshold(4096, 3482));
+  TEST_ASSERT_FALSE(faValidThreshold(5000, 4250));  // gap 15% tapi mustahil basah
+  // Hubungan on/off dan nilai negatif.
+  TEST_ASSERT_FALSE(faValidThreshold(2000, 2000));
+  TEST_ASSERT_FALSE(faValidThreshold(2000, 2001));
+  TEST_ASSERT_FALSE(faValidThreshold(0, 0));
+  TEST_ASSERT_FALSE(faValidThreshold(1000, -1));
+}
+
+// --- fixed sample window (median-5, hanya saat penuh) ----------------------
+void test_fa_sample_window(void) {
+  FaSampleWindow w;
+  faSampleWindowReset(&w);
+  TEST_ASSERT_FALSE(faSampleWindowReady(&w));
+  TEST_ASSERT_EQUAL_INT(0, faSampleWindowMedian(&w));
+  faSampleWindowPush(&w, 100);
+  TEST_ASSERT_FALSE(faSampleWindowReady(&w));
+  TEST_ASSERT_EQUAL_INT(0, faSampleWindowMedian(&w));  // buffer belum lengkap
+  faSampleWindowPush(&w, 200);
+  faSampleWindowPush(&w, 300);
+  faSampleWindowPush(&w, 400);
+  faSampleWindowPush(&w, 500);
+  TEST_ASSERT_TRUE(faSampleWindowReady(&w));
+  TEST_ASSERT_EQUAL_INT(300, faSampleWindowMedian(&w));
+  // Outlier tunggal tidak menggeser median; clamp tetap berlaku.
+  faSampleWindowPush(&w, 9000);
+  TEST_ASSERT_EQUAL_INT(400, faSampleWindowMedian(&w));
+  // Ring menimpa sampel tertua, bukan menambah ukuran.
+  faSampleWindowPush(&w, 0);
+  TEST_ASSERT_TRUE(faSampleWindowReady(&w));
+  TEST_ASSERT_EQUAL_INT(400, faSampleWindowMedian(&w));
+  // Null-safe.
+  TEST_ASSERT_FALSE(faSampleWindowReady(nullptr));
+  TEST_ASSERT_EQUAL_INT(0, faSampleWindowMedian(nullptr));
+}
+
+// --- auth backoff dan kebijakan sandi OTA ---------------------------------
+void test_fa_auth_backoff(void) {
+  TEST_ASSERT_EQUAL_UINT32(0UL, faAuthBackoffMs(0));
+  TEST_ASSERT_EQUAL_UINT32(0UL, faAuthBackoffMs(2));
+  TEST_ASSERT_EQUAL_UINT32(1000UL, faAuthBackoffMs(3));
+  TEST_ASSERT_EQUAL_UINT32(2000UL, faAuthBackoffMs(4));
+  TEST_ASSERT_EQUAL_UINT32(4000UL, faAuthBackoffMs(5));
+  TEST_ASSERT_EQUAL_UINT32(32000UL, faAuthBackoffMs(8));
+  TEST_ASSERT_EQUAL_UINT32(60000UL, faAuthBackoffMs(9));
+  TEST_ASSERT_EQUAL_UINT32(60000UL, faAuthBackoffMs(100));
+}
+
+void test_fa_valid_ota_pass(void) {
+  TEST_ASSERT_TRUE(faValidOtaPass("Abcdef123456"));   // 3 kelas
+  TEST_ASSERT_TRUE(faValidOtaPass("Ci-0ta-Passw0rd!"));
+  TEST_ASSERT_FALSE(faValidOtaPass("abcdef123456"));  // 2 kelas
+  TEST_ASSERT_FALSE(faValidOtaPass("Abcdef12345"));   // 11 karakter
+  TEST_ASSERT_FALSE(faValidOtaPass("aaaaaaaaaaaaaaa"));
+  TEST_ASSERT_FALSE(faValidOtaPass(nullptr));
 }
 
 // --- delay seconds validation ---------------------------------------------
@@ -389,6 +446,9 @@ int main() {
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);
   RUN_TEST(test_fa_valid_threshold);
+  RUN_TEST(test_fa_sample_window);
+  RUN_TEST(test_fa_auth_backoff);
+  RUN_TEST(test_fa_valid_ota_pass);
   RUN_TEST(test_fa_valid_delay_seconds);
   RUN_TEST(test_fa_auth_helpers);
   RUN_TEST(test_fa_mode_helpers);

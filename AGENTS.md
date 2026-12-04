@@ -52,7 +52,7 @@ node --test tests/repo/*.test.js
 
 - `firmware/FLOODALERT/secrets.h` di-gitignore; salin dari `secrets.example.h`. Tanpa berkas itu firmware tetap build dan jatuh ke AP `FLOODALERT-XXXX` (sandi diturunkan dari MAC, dicetak di Serial).
 - `FLOODALERT_ENABLE_MQTT` + `FLOODALERT_BROKER`: MQTT + discovery Home Assistant (7 entitas). Tanpa define, kode MQTT tidak dikompilasi.
-- `FLOODALERT_OTA_PASS` minimal 8 karakter, listen di `floodalert.local:8266`; tidak boleh sama dengan `FLOODALERT_TOKEN`.
+- `FLOODALERT_OTA_PASS` minimal 12 karakter, memuat >=3 dari 4 kelas (huruf kecil, huruf besar, angka, simbol), tidak satu karakter berulang, listen di `floodalert.local:8266`; tidak boleh sama dengan `FLOODALERT_TOKEN`.
 - `FLOODALERT_SENSOR_INVERT` membalik logika sensor.
 - Env `esp32dev-ota` dan `esp32dev-mqtt-ota` hanya untuk CI dan memakai sandi contoh publik — jangan pernah di-flash ke perangkat nyata.
 - Perangkat untuk trusted LAN: token bukan pengganti TLS.

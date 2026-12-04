@@ -132,6 +132,64 @@ jobs:
           pct=$(grep -oE 'Flash:.*[0-9]+\.[0-9]+%' build-${{ matrix.env }}.log | grep -oE '[0-9]+\.[0-9]+' | tail -1)
           awk -v p="$pct" 'BEGIN { if (p == "" || p > 90.0) exit 1 }'
 
+  secrets-matrix:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Siapkan Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: ${{ runner.os }}-platformio-secrets-${{ hashFiles('firmware/FLOODALERT/platformio.ini') }}
+
+      - name: Pasang PlatformIO 6.2.0
+        shell: bash
+        run: python -m pip install platformio==6.2.0
+
+      - name: Build variasi secrets.h
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd firmware/FLOODALERT
+          build() { pio run -e esp32dev; }
+          rm -f secrets.h
+
+          cat > secrets.h <<'EOF'
+          #pragma once
+          EOF
+          build
+
+          cat > secrets.h <<'EOF'
+          #pragma once
+          #define FLOODALERT_OTA_PASS "Ci-0ta-Passw0rd!"
+          EOF
+          build
+
+          cat > secrets.h <<'EOF'
+          #pragma once
+          #define FLOODALERT_ENABLE_MQTT
+          #define FLOODALERT_BROKER "192.0.2.10"
+          EOF
+          build
+
+          cat > secrets.h <<'EOF'
+          #pragma once
+          #define FLOODALERT_OTA_PASS "Ci-0ta-Passw0rd!"
+          #define FLOODALERT_ENABLE_MQTT
+          #define FLOODALERT_BROKER "192.0.2.10"
+          EOF
+          build
+          rm -f secrets.h
+
   native-tests:
     runs-on: ubuntu-latest
     permissions:
