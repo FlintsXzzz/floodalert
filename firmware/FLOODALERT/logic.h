@@ -296,6 +296,34 @@ static inline const char *faAuthStateKey(FaAuthState state) {
   return state == FA_AUTH_OPEN ? "open" : "blocked";
 }
 
+// OTA session as an explicit state, B-lite: the caller registers flag-only
+// onStart/onEnd/onError callbacks (no onProgress, no percent model) and
+// passes the consumed-once event flags here after handle() returns.
+// Precedence when several flags arrive in one consumption: error wins,
+// then end, then start; with no events the ERROR state stays latched
+// until the next start event. This function does no I/O and clears
+// nothing — the caller owns the flags.
+enum FaOtaState { FA_OTA_DISABLED, FA_OTA_IDLE, FA_OTA_IN_PROGRESS, FA_OTA_ERROR };
+
+static inline FaOtaState faNextOtaState(FaOtaState current, bool enabled,
+                                        bool startEvent, bool endEvent,
+                                        bool errorEvent) {
+  if (!enabled) return FA_OTA_DISABLED;
+  if (errorEvent) return FA_OTA_ERROR;
+  if (endEvent) return FA_OTA_IDLE;
+  if (startEvent) return FA_OTA_IN_PROGRESS;
+  return current == FA_OTA_DISABLED ? FA_OTA_IDLE : current;
+}
+
+static inline const char *faOtaStateKey(FaOtaState state) {
+  switch (state) {
+    case FA_OTA_IDLE: return "idle";
+    case FA_OTA_IN_PROGRESS: return "in_progress";
+    case FA_OTA_ERROR: return "error";
+    default: return "disabled";
+  }
+}
+
 // Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
 // merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
 // tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.

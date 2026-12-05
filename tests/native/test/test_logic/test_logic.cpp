@@ -182,6 +182,41 @@ void test_fa_next_auth_state(void) {
   TEST_ASSERT_EQUAL_STRING("blocked", faAuthStateKey(FA_AUTH_BLOCKED));
 }
 
+// --- transisi sesi OTA B-lite -------------------------------------------------
+void test_fa_next_ota_state(void) {
+  // !enabled selalu disabled, event apa pun diabaikan.
+  TEST_ASSERT_EQUAL_INT(FA_OTA_DISABLED,
+                        faNextOtaState(FA_OTA_IN_PROGRESS, false, true, false, true));
+  // disabled + enabled -> idle
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IDLE,
+                        faNextOtaState(FA_OTA_DISABLED, true, false, false, false));
+  // idle + start -> in_progress; tanpa event tetap in_progress
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IN_PROGRESS,
+                        faNextOtaState(FA_OTA_IDLE, true, true, false, false));
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IN_PROGRESS,
+                        faNextOtaState(FA_OTA_IN_PROGRESS, true, false, false, false));
+  // in_progress + end -> idle
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IDLE,
+                        faNextOtaState(FA_OTA_IN_PROGRESS, true, false, true, false));
+  // start+end dalam satu konsumsi (update selesai di antara dua loop) -> idle
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IDLE,
+                        faNextOtaState(FA_OTA_IDLE, true, true, true, false));
+  // error dari idle maupun in_progress -> error, dan terkunci tanpa event
+  TEST_ASSERT_EQUAL_INT(FA_OTA_ERROR,
+                        faNextOtaState(FA_OTA_IDLE, true, false, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_OTA_ERROR,
+                        faNextOtaState(FA_OTA_IN_PROGRESS, true, false, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_OTA_ERROR,
+                        faNextOtaState(FA_OTA_ERROR, true, false, false, false));
+  // error + start (percobaan baru) -> in_progress
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IN_PROGRESS,
+                        faNextOtaState(FA_OTA_ERROR, true, true, false, false));
+  TEST_ASSERT_EQUAL_STRING("disabled", faOtaStateKey(FA_OTA_DISABLED));
+  TEST_ASSERT_EQUAL_STRING("idle", faOtaStateKey(FA_OTA_IDLE));
+  TEST_ASSERT_EQUAL_STRING("in_progress", faOtaStateKey(FA_OTA_IN_PROGRESS));
+  TEST_ASSERT_EQUAL_STRING("error", faOtaStateKey(FA_OTA_ERROR));
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -588,6 +623,7 @@ int main() {
   RUN_TEST(test_fa_next_net_state);
   RUN_TEST(test_fa_next_persist);
   RUN_TEST(test_fa_next_auth_state);
+  RUN_TEST(test_fa_next_ota_state);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);

@@ -178,6 +178,19 @@ static void registerMdns() {
   }
 }
 
+// B-lite OTA events: callbacks only set flags; otaHandle() consumes them
+// after ArduinoOTA.handle() returns. No Serial/delay/network in callbacks,
+// and no onProgress (no percent model).
+static FaOtaState otaState = FA_OTA_DISABLED;
+static bool otaStartEvent = false;
+static bool otaEndEvent = false;
+static bool otaErrorEvent = false;
+static void otaOnStart() { otaStartEvent = true; }
+static void otaOnEnd() { otaEndEvent = true; }
+// onError is registered as a lambda in otaSetup(): a named function taking
+// ota_error_t breaks arduino-cli, whose ino2cpp hoists the prototype above
+// the ArduinoOTA.h include where the type is not yet declared.
+
 static void otaSetup() {
 #if defined(FLOODALERT_OTA_PASS)
   if (!faValidOtaPass(FLOODALERT_OTA_PASS)) {
@@ -191,6 +204,9 @@ static void otaSetup() {
   ArduinoOTA.setPort(8266);  // bawaan core adalah 3232; kontrak memakai 8266
   ArduinoOTA.setHostname("floodalert");
   ArduinoOTA.setPassword(FLOODALERT_OTA_PASS);
+  ArduinoOTA.onStart(otaOnStart);
+  ArduinoOTA.onEnd(otaOnEnd);
+  ArduinoOTA.onError([](ota_error_t) { otaErrorEvent = true; });
   ArduinoOTA.begin();
   otaEnabled = true;
   Serial.println("OTA aktif: floodalert.local:8266");
@@ -202,6 +218,11 @@ static void otaSetup() {
 static void otaHandle() {
 #if defined(FLOODALERT_OTA_PASS)
   if (otaEnabled) ArduinoOTA.handle();
+  otaState = faNextOtaState(otaState, otaEnabled, otaStartEvent, otaEndEvent,
+                            otaErrorEvent);
+  otaStartEvent = false;
+  otaEndEvent = false;
+  otaErrorEvent = false;
 #endif
 }
 
