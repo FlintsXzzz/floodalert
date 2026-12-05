@@ -115,6 +115,48 @@ void test_fa_next_net_state(void) {
   TEST_ASSERT_EQUAL_STRING("ap", faNetStateKey(FA_NET_AP));
 }
 
+// --- transisi persistensi murni ----------------------------------------------
+void test_fa_next_persist(void) {
+  FaPersistStateData clean = {FA_PERSIST_CLEAN, false, false, false, false, 1000UL};
+  FaPersistStateData n = faNextPersist(clean, false, false, false, false, 2000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_CLEAN, n.state);
+  TEST_ASSERT_EQUAL_UINT32(1000UL, n.lastSavedMs);
+
+  n = faNextPersist(clean, true, false, false, false, 2000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_DIRTY, n.state);
+  TEST_ASSERT_TRUE(n.dirtyOn);
+  TEST_ASSERT_FALSE(n.dirtyOff);
+  TEST_ASSERT_FALSE(n.dirtyDelay);
+  TEST_ASSERT_FALSE(n.dirtyMode);
+
+  // Kotor belum jatuh tempo -> tetap dirty.
+  n = faNextPersist(n, true, true, false, false, 3000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_DIRTY, n.state);
+  TEST_ASSERT_TRUE(n.dirtyOn);
+  TEST_ASSERT_TRUE(n.dirtyOff);
+
+  // Jatuh tempo -> saving, epoch simpan dicatat, flag kotor dibersihkan.
+  n = faNextPersist(n, true, true, false, false, 61000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_SAVING, n.state);
+  TEST_ASSERT_EQUAL_UINT32(61000UL, n.lastSavedMs);
+  TEST_ASSERT_FALSE(n.dirtyOn);
+  TEST_ASSERT_FALSE(n.dirtyOff);
+
+  // Sesudah simpan, tanpa perubahan baru -> clean.
+  n = faNextPersist(n, false, false, false, false, 62000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_CLEAN, n.state);
+
+  // Rollover 32-bit: 32 ms sesudah epoch dekat wrap -> dirty, bukan saving.
+  FaPersistStateData nearWrap = {FA_PERSIST_CLEAN, false, false, false, false, 0xFFFFFFF0UL};
+  n = faNextPersist(nearWrap, false, false, false, true, 0x10UL, 1000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_DIRTY, n.state);
+  TEST_ASSERT_TRUE(n.dirtyMode);
+
+  TEST_ASSERT_EQUAL_STRING("clean", faPersistStateKey(FA_PERSIST_CLEAN));
+  TEST_ASSERT_EQUAL_STRING("dirty", faPersistStateKey(FA_PERSIST_DIRTY));
+  TEST_ASSERT_EQUAL_STRING("saving", faPersistStateKey(FA_PERSIST_SAVING));
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -519,6 +561,7 @@ int main() {
   RUN_TEST(test_fa_next_sensor_state);
   RUN_TEST(test_fa_next_alarm);
   RUN_TEST(test_fa_next_net_state);
+  RUN_TEST(test_fa_next_persist);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);

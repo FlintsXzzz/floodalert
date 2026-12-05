@@ -144,6 +144,8 @@ static unsigned long lastSensorMs = 0;
 static unsigned long lastHistMs = 0;
 static unsigned long lastLcdMs = 0;
 static unsigned long lastSaveMs = 0;
+static FaPersistStateData persistMachine = {FA_PERSIST_CLEAN, false, false,
+                                            false, false, 0UL};
 static unsigned long lastActionMs = 0;
 
 // Throttle percobaan autentikasi (terpisah dari action gate).
@@ -814,6 +816,7 @@ void setup() {
   lastHistMs = lastSensorMs;
   lastLcdMs = lastSensorMs;
   lastSaveMs = lastSensorMs;
+  persistMachine.lastSavedMs = lastSaveMs;
   Serial.println("FLOODALERT siap");
 }
 
@@ -864,7 +867,13 @@ void loop() {
     refreshLcd();
   }
   if (now - lastSaveMs >= SAVE_MS) {
+    persistMachine = faNextPersist(persistMachine, sensorOn != persistedOn,
+                                   sensorOff != persistedOff,
+                                   delayS != persistedDelay,
+                                   mode != persistedMode, now, SAVE_MS);
     lastSaveMs = now;
-    persistState();
+    if (persistMachine.state == FA_PERSIST_SAVING) {
+      persistState();
+    }
   }
 }

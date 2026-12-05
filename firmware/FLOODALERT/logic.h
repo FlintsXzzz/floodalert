@@ -219,6 +219,62 @@ static inline const char *faNetStateKey(FaNetState state) {
   }
 }
 
+// Persistence cadence as an explicit state. Pure projection only: the
+// caller owns Preferences, the persisted mirrors, and every NVS write.
+// Dirty flags are recomputed from the caller's mirror comparison on each
+// call (replace, not sticky), so a mirror updated by an immediate save
+// outside this transition clears the projection on the next call. SAVING
+// is transient: entering it records the save epoch and clears the flags;
+// the following call with no changes reports CLEAN. Elapsed time is
+// truncated to 32 bits so host tests reproduce ESP32 millis() rollover.
+enum FaPersistState { FA_PERSIST_CLEAN, FA_PERSIST_DIRTY, FA_PERSIST_SAVING };
+
+struct FaPersistStateData {
+  FaPersistState state;
+  bool dirtyOn;
+  bool dirtyOff;
+  bool dirtyDelay;
+  bool dirtyMode;
+  unsigned long lastSavedMs;
+};
+
+static inline FaPersistStateData faNextPersist(FaPersistStateData current,
+                                               bool onChanged, bool offChanged,
+                                               bool delayChanged,
+                                               bool modeChanged,
+                                               unsigned long nowMs,
+                                               unsigned long saveMs) {
+  FaPersistStateData next = current;
+  next.dirtyOn = onChanged;
+  next.dirtyOff = offChanged;
+  next.dirtyDelay = delayChanged;
+  next.dirtyMode = modeChanged;
+  const bool anyDirty = onChanged || offChanged || delayChanged || modeChanged;
+  const unsigned long elapsed =
+      (unsigned long)(uint32_t)(nowMs - current.lastSavedMs);
+  if (anyDirty && elapsed >= saveMs) {
+    next.state = FA_PERSIST_SAVING;
+    next.dirtyOn = false;
+    next.dirtyOff = false;
+    next.dirtyDelay = false;
+    next.dirtyMode = false;
+    next.lastSavedMs = nowMs;
+  } else if (anyDirty) {
+    next.state = FA_PERSIST_DIRTY;
+  } else {
+    next.state = FA_PERSIST_CLEAN;
+  }
+  return next;
+}
+
+static inline const char *faPersistStateKey(FaPersistState state) {
+  switch (state) {
+    case FA_PERSIST_DIRTY: return "dirty";
+    case FA_PERSIST_SAVING: return "saving";
+    default: return "clean";
+  }
+}
+
 // Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
 // merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
 // tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.
