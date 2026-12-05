@@ -548,12 +548,11 @@ static void sampleSensor() {
   // hanya indikasi AMAN saat gangguan, bukan keluaran peringatan.
   const bool nextWet = faWetDecision(raw, sensorOn, sensorOff, wet);
   wet = nextWet;
-  if (wet) lastWetMs = now;
-  if (mode == FA_MODE_TEST || wet) {
-    alarmOn = true;
-  } else if (alarmOn && now - lastWetMs >= (unsigned long)delayS * 1000UL) {
-    alarmOn = false;
-  }
+  const FaAlarmStateData nextAlarm =
+      faNextAlarm({alarmOn ? FA_ALARM_ACTIVE : FA_ALARM_IDLE, lastWetMs},
+                  wet, mode, (unsigned long)delayS, now);
+  alarmOn = nextAlarm.state != FA_ALARM_IDLE;
+  lastWetMs = nextAlarm.lastWetMs;
   const FaOutputs out = faOutputPolicy(wet, alarmOn, mode, sensorFault);
   redOn = out.red;
   greenOn = out.green;

@@ -59,6 +59,49 @@ void test_fa_next_sensor_state(void) {
   TEST_ASSERT_EQUAL_STRING("fault", faSensorStateKey(FA_SENSOR_FAULT));
 }
 
+// --- transisi tahan alarm murni ---------------------------------------------
+void test_fa_next_alarm(void) {
+  FaAlarmStateData d = {FA_ALARM_IDLE, 0UL};
+  FaAlarmStateData n = faNextAlarm(d, true, FA_MODE_AUTO, 10UL, 1000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, n.state);
+  TEST_ASSERT_EQUAL_UINT32(1000UL, n.lastWetMs);
+
+  n = faNextAlarm(d, false, FA_MODE_AUTO, 10UL, 1000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, n.state);
+
+  FaAlarmStateData active = {FA_ALARM_ACTIVE, 1000UL};
+  n = faNextAlarm(active, false, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_HOLD, n.state);
+  TEST_ASSERT_EQUAL_UINT32(1000UL, n.lastWetMs);
+
+  n = faNextAlarm(active, false, FA_MODE_AUTO, 10UL, 11000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, n.state);
+
+  FaAlarmStateData hold = {FA_ALARM_HOLD, 1000UL};
+  n = faNextAlarm(hold, true, FA_MODE_AUTO, 10UL, 6000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, n.state);
+  TEST_ASSERT_EQUAL_UINT32(6000UL, n.lastWetMs);
+
+  n = faNextAlarm(d, false, FA_MODE_TEST, 10UL, 1000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, n.state);
+
+  // SILENT tidak menghapus alarm yang sedang ditahan (buzzer saja yang mati).
+  n = faNextAlarm(active, false, FA_MODE_SILENT, 10UL, 5000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_HOLD, n.state);
+
+  // Rollover millis 32-bit: baru 32 ms sejak basah terakhir -> tetap hold,
+  // tepat 1000 ms sesudah wrap -> idle.
+  FaAlarmStateData nearWrap = {FA_ALARM_ACTIVE, 0xFFFFFFF0UL};
+  n = faNextAlarm(nearWrap, false, FA_MODE_AUTO, 1UL, 0x10UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_HOLD, n.state);
+  n = faNextAlarm(nearWrap, false, FA_MODE_AUTO, 1UL, 984UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, n.state);
+
+  TEST_ASSERT_EQUAL_STRING("idle", faAlarmStateKey(FA_ALARM_IDLE));
+  TEST_ASSERT_EQUAL_STRING("active", faAlarmStateKey(FA_ALARM_ACTIVE));
+  TEST_ASSERT_EQUAL_STRING("hold", faAlarmStateKey(FA_ALARM_HOLD));
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -461,6 +504,7 @@ int main() {
   RUN_TEST(test_fa_adc_to_volts_calibrated);
   RUN_TEST(test_fa_sensor_valid);
   RUN_TEST(test_fa_next_sensor_state);
+  RUN_TEST(test_fa_next_alarm);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);

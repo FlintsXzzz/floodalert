@@ -157,6 +157,45 @@ static inline const char *faSensorStateKey(FaSensorState state) {
   return state == FA_SENSOR_VALID ? "valid" : "fault";
 }
 
+// Alarm hold as an explicit state. ACTIVE means the trigger (wet now, or
+// TEST mode) is present; HOLD is the projection of the latched alarm while
+// the trigger is gone but the hold delay has not elapsed; IDLE otherwise.
+// The caller derives alarmOn from state != IDLE, preserving the exact
+// boolean semantics this replaces. Sensor fault is deliberately NOT an
+// input: fault neither raises nor clears an alarm.
+enum FaAlarmState { FA_ALARM_IDLE, FA_ALARM_ACTIVE, FA_ALARM_HOLD };
+
+struct FaAlarmStateData {
+  FaAlarmState state;
+  unsigned long lastWetMs;
+};
+
+static inline FaAlarmStateData faNextAlarm(FaAlarmStateData current, bool wet,
+                                           int mode, unsigned long delayS,
+                                           unsigned long nowMs) {
+  FaAlarmStateData next = current;
+  if (wet) next.lastWetMs = nowMs;
+  if (wet || mode == FA_MODE_TEST) {
+    next.state = FA_ALARM_ACTIVE;
+  } else if (current.state != FA_ALARM_IDLE) {
+    // Truncate to 32 bits so host tests reproduce ESP32 millis() rollover.
+    const unsigned long elapsed =
+        (unsigned long)(uint32_t)(nowMs - next.lastWetMs);
+    next.state = elapsed >= delayS * 1000UL ? FA_ALARM_IDLE : FA_ALARM_HOLD;
+  } else {
+    next.state = FA_ALARM_IDLE;
+  }
+  return next;
+}
+
+static inline const char *faAlarmStateKey(FaAlarmState state) {
+  switch (state) {
+    case FA_ALARM_ACTIVE: return "active";
+    case FA_ALARM_HOLD: return "hold";
+    default: return "idle";
+  }
+}
+
 // Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
 // merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
 // tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.
