@@ -217,6 +217,30 @@ void test_fa_next_ota_state(void) {
   TEST_ASSERT_EQUAL_STRING("error", faOtaStateKey(FA_OTA_ERROR));
 }
 
+// --- transisi sesi MQTT murni --------------------------------------------------
+void test_fa_next_mqtt_state(void) {
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_OFF,
+                        faNextMqttState(FA_MQTT_OFF, false, false, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_OFF,
+                        faNextMqttState(FA_MQTT_CONNECTED, true, false, true, true));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_CONNECT,
+                        faNextMqttState(FA_MQTT_OFF, true, true, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_BACKOFF,
+                        faNextMqttState(FA_MQTT_BACKOFF, true, true, false, false));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_CONNECT,
+                        faNextMqttState(FA_MQTT_BACKOFF, true, true, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_CONNECTED,
+                        faNextMqttState(FA_MQTT_CONNECT, true, true, true, false));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_BACKOFF,
+                        faNextMqttState(FA_MQTT_CONNECTED, true, true, false, false));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_CONNECT,
+                        faNextMqttState(FA_MQTT_CONNECTED, true, true, false, true));
+  TEST_ASSERT_EQUAL_STRING("off", faMqttStateKey(FA_MQTT_OFF));
+  TEST_ASSERT_EQUAL_STRING("backoff", faMqttStateKey(FA_MQTT_BACKOFF));
+  TEST_ASSERT_EQUAL_STRING("connect", faMqttStateKey(FA_MQTT_CONNECT));
+  TEST_ASSERT_EQUAL_STRING("connected", faMqttStateKey(FA_MQTT_CONNECTED));
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -624,6 +648,7 @@ int main() {
   RUN_TEST(test_fa_next_persist);
   RUN_TEST(test_fa_next_auth_state);
   RUN_TEST(test_fa_next_ota_state);
+  RUN_TEST(test_fa_next_mqtt_state);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);

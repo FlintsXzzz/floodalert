@@ -324,6 +324,31 @@ static inline const char *faOtaStateKey(FaOtaState state) {
   }
 }
 
+// MQTT session as an explicit state. Pure projection: the caller owns the
+// client, the backoff window (faMqttShouldAttempt), and every publish.
+// CONNECT is the transient intention to attempt a connection now;
+// a lost connection with the backoff window already elapsed goes straight
+// to CONNECT, preserving the previous same-loop reconnect attempt.
+enum FaMqttState { FA_MQTT_OFF, FA_MQTT_BACKOFF, FA_MQTT_CONNECT, FA_MQTT_CONNECTED };
+
+static inline FaMqttState faNextMqttState(FaMqttState current, bool enabled,
+                                          bool configured, bool connected,
+                                          bool backoffElapsed) {
+  (void)current;
+  if (!enabled || !configured) return FA_MQTT_OFF;
+  if (connected) return FA_MQTT_CONNECTED;
+  return backoffElapsed ? FA_MQTT_CONNECT : FA_MQTT_BACKOFF;
+}
+
+static inline const char *faMqttStateKey(FaMqttState state) {
+  switch (state) {
+    case FA_MQTT_BACKOFF: return "backoff";
+    case FA_MQTT_CONNECT: return "connect";
+    case FA_MQTT_CONNECTED: return "connected";
+    default: return "off";
+  }
+}
+
 // Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
 // merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
 // tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.

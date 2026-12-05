@@ -34,6 +34,7 @@ static uint32_t faMqttLastAttemptMs = 0;
 static uint32_t faMqttLastPublishMs = 0;
 static uint32_t faMqttBackoffMs = faMqttNextBackoffMs(0);
 static unsigned int faMqttFailures = 0;
+static FaMqttState faMqttState = FA_MQTT_OFF;
 
 static void mqttInit(const char *node) {
   if (!node || !faMqttConfigured(FA_MQTT_BROKER)) {
@@ -89,7 +90,11 @@ static void mqttLoop() {
       netState != NET_STA) return;
   const uint32_t now = millis();
   if (!faMqttClient.connected()) {
-    if (!faMqttShouldAttempt(now, faMqttLastAttemptMs, faMqttBackoffMs)) return;
+    // Gate above ensured configured+node+STA; enabled is compile-time here.
+    faMqttState = faNextMqttState(
+        faMqttState, true, true, false,
+        faMqttShouldAttempt(now, faMqttLastAttemptMs, faMqttBackoffMs));
+    if (faMqttState != FA_MQTT_CONNECT) return;
     faMqttLastAttemptMs = now;
     if (faMqttConnect()) {
       faMqttFailures = 0;
@@ -98,8 +103,11 @@ static void mqttLoop() {
       ++faMqttFailures;
       faMqttBackoffMs = faMqttNextBackoffMs(faMqttFailures);
     }
+    faMqttState = faNextMqttState(faMqttState, true, true,
+                                  faMqttClient.connected(), false);
     return;
   }
+  faMqttState = faNextMqttState(faMqttState, true, true, true, false);
   if (now - faMqttLastPublishMs >= FA_MQTT_PUBLISH_MS) {
     faMqttLastPublishMs = now;
     static char payload[1400];
