@@ -241,6 +241,43 @@ void test_fa_next_mqtt_state(void) {
   TEST_ASSERT_EQUAL_STRING("connected", faMqttStateKey(FA_MQTT_CONNECTED));
 }
 
+// --- kunci state observability: default aman + ASCII stabil -------------------
+void test_fa_state_keys_safe_defaults(void) {
+  TEST_ASSERT_EQUAL_STRING("fault", faSensorStateKey((FaSensorState)99));
+  TEST_ASSERT_EQUAL_STRING("idle", faAlarmStateKey((FaAlarmState)99));
+  TEST_ASSERT_EQUAL_STRING("connecting", faNetStateKey((FaNetState)99));
+  TEST_ASSERT_EQUAL_STRING("clean", faPersistStateKey((FaPersistState)99));
+  TEST_ASSERT_EQUAL_STRING("blocked", faAuthStateKey((FaAuthState)99));
+  TEST_ASSERT_EQUAL_STRING("disabled", faOtaStateKey((FaOtaState)99));
+  TEST_ASSERT_EQUAL_STRING("off", faMqttStateKey((FaMqttState)99));
+  TEST_ASSERT_EQUAL_STRING("monitor", faLcdStateKey((FaLcdState)99));
+  TEST_ASSERT_EQUAL_STRING("auto", faModeKeyFor(99));
+
+  const char *keys[] = {
+      faSensorStateKey(FA_SENSOR_VALID), faSensorStateKey(FA_SENSOR_FAULT),
+      faAlarmStateKey(FA_ALARM_IDLE), faAlarmStateKey(FA_ALARM_ACTIVE),
+      faAlarmStateKey(FA_ALARM_HOLD), faNetStateKey(FA_NET_CONNECTING),
+      faNetStateKey(FA_NET_STA), faNetStateKey(FA_NET_AP),
+      faPersistStateKey(FA_PERSIST_CLEAN), faPersistStateKey(FA_PERSIST_DIRTY),
+      faPersistStateKey(FA_PERSIST_SAVING), faAuthStateKey(FA_AUTH_OPEN),
+      faAuthStateKey(FA_AUTH_BLOCKED), faOtaStateKey(FA_OTA_DISABLED),
+      faOtaStateKey(FA_OTA_IDLE), faOtaStateKey(FA_OTA_IN_PROGRESS),
+      faOtaStateKey(FA_OTA_ERROR), faMqttStateKey(FA_MQTT_OFF),
+      faMqttStateKey(FA_MQTT_BACKOFF), faMqttStateKey(FA_MQTT_CONNECT),
+      faMqttStateKey(FA_MQTT_CONNECTED), faLcdStateKey(FA_LCD_MONITOR),
+      faModeKeyFor(FA_MODE_AUTO)};
+  for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+    TEST_ASSERT_NOT_NULL(keys[i]);
+    TEST_ASSERT_TRUE(keys[i][0] != '\0');
+    for (const char *p = keys[i]; *p; ++p) {
+      TEST_ASSERT_TRUE((*p >= 0x20 && *p <= 0x7E));
+    }
+    TEST_ASSERT_NULL(strstr(keys[i], "password"));
+    TEST_ASSERT_NULL(strstr(keys[i], "token"));
+    TEST_ASSERT_NULL(strstr(keys[i], "Origin"));
+  }
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -649,6 +686,7 @@ int main() {
   RUN_TEST(test_fa_next_auth_state);
   RUN_TEST(test_fa_next_ota_state);
   RUN_TEST(test_fa_next_mqtt_state);
+  RUN_TEST(test_fa_state_keys_safe_defaults);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);

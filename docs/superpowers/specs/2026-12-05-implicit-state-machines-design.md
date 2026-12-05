@@ -1,7 +1,8 @@
 # Desain: konsolidasi mesin status implisit FLOODALERT
 
-Status: disetujui 2026-12-05 (termasuk keputusan B-lite Task 7); belum
-diimplementasikan. Lihat bagian "Status implementasi" di bawah.
+Status: disetujui 2026-12-05 (termasuk keputusan B-lite Task 7);
+diimplementasikan di branch `feat/implicit-state-machines`, belum digabung
+ke main. Lihat bagian "Status implementasi" di bawah.
 
 ## Intent
 
@@ -39,6 +40,15 @@ Keputusan Task 7 OTA (2026-12-05): **B-lite** — callback `onStart`/`onEnd`/
 `onError` flag-only, tanpa `onProgress`; keadaan `disabled`/`idle`/
 `in_progress`/`error`. Detail pada Keputusan desain dan plan Task 7.
 Keputusan ini belum diimplementasikan.
+
+Pembaruan implementasi (2026-12-05, branch `feat/implicit-state-machines`):
+paragraf status di atas adalah snapshot sebelum implementasi. Pada branch
+ini ekstraksi Task 2–8 sudah terimplementasi dengan tes transisi per mesin
+di `tests/native`, LCD/Boot terverifikasi dipertahankan (Task 9), dan kunci
+state + sinkronisasi codemap dikerjakan pada Task 10. Sisa pekerjaan pada
+branch ini adalah verifikasi penuh Task 11; hardware gate OTA (satu
+putaran update nyata) tetap terpisah dan belum diklaim. Branch belum
+digabung ke main.
 
 ## Goals
 

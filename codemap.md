@@ -28,7 +28,10 @@ selesai), `AGENTS.md` (instruksi agen + batasan desain yang mengikat).
   `faNextAlarm`, `faNextNetState`, `faNextPersist`, `faNextAuthState`,
   `faNextOtaState` B-lite, `faNextMqttState`) dengan kunci Serial
   `fa...StateKey()`; LCD `FaLcdState` dan `BootPhase` dipertahankan apa
-  adanya (tabel urutan di `firmware/FLOODALERT/codemap.md`).
+  adanya. Tabel transisi lengkap per mesin ada di subsection
+  "Mesin status murni" pada `firmware/FLOODALERT/codemap.md`; nilai enum tak
+  dikenal pada semua kunci state didefaultkan secara aman dan teruji di
+  `tests/native`.
 - **Verifikasi = enam perintah** di `docs/QUALITY-BAR.md` (tidak mengarang
   perintah lain); env PlatformIO **sequential**; compile lolos bukan bukti
   fisik — hardware gate hanya dengan bukti pengukuran nyata; fast loop
