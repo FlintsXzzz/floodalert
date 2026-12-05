@@ -142,6 +142,21 @@ static inline bool faSensorValid(int raw) {
   return v > FA_SENSOR_RAIL_LSB && v < (FA_ADC_MAX - FA_SENSOR_RAIL_LSB);
 }
 
+// Sensor health as an explicit state. The transition has no memory: the
+// current state is accepted for interface symmetry (and future debouncing)
+// but the result depends only on the latest reading, exactly as the
+// boolean predicate did before.
+enum FaSensorState { FA_SENSOR_VALID, FA_SENSOR_FAULT };
+
+static inline FaSensorState faNextSensorState(FaSensorState current, int raw) {
+  (void)current;
+  return faSensorValid(raw) ? FA_SENSOR_VALID : FA_SENSOR_FAULT;
+}
+
+static inline const char *faSensorStateKey(FaSensorState state) {
+  return state == FA_SENSOR_VALID ? "valid" : "fault";
+}
+
 // Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
 // merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
 // tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.

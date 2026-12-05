@@ -47,6 +47,18 @@ void test_fa_sensor_valid(void) {
   TEST_ASSERT_FALSE(faSensorValid(5000));    // clamp ke rail atas
 }
 
+// --- transisi gangguan sensor murni (tanpa memori) --------------------------
+void test_fa_next_sensor_state(void) {
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_FAULT, faNextSensorState(FA_SENSOR_VALID, 0));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_VALID, faNextSensorState(FA_SENSOR_FAULT, 100));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_FAULT, faNextSensorState(FA_SENSOR_VALID, FA_ADC_MAX));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_FAULT, faNextSensorState(FA_SENSOR_VALID, -5));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_FAULT, faNextSensorState(FA_SENSOR_FAULT, 5000));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_VALID, faNextSensorState(FA_SENSOR_FAULT, 9));
+  TEST_ASSERT_EQUAL_STRING("valid", faSensorStateKey(FA_SENSOR_VALID));
+  TEST_ASSERT_EQUAL_STRING("fault", faSensorStateKey(FA_SENSOR_FAULT));
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -78,6 +90,12 @@ void test_fa_output_policy(void) {
   TEST_ASSERT_TRUE(out.red);
   TEST_ASSERT_FALSE(out.green);
   TEST_ASSERT_TRUE(out.buzzer);
+
+  // Gangguan sensor tanpa alarm: merah/buzzer tidak berubah, hijau ditekan.
+  out = faOutputPolicy(false, false, FA_MODE_AUTO, true);
+  TEST_ASSERT_FALSE(out.red);
+  TEST_ASSERT_FALSE(out.green);
+  TEST_ASSERT_FALSE(out.buzzer);
 
   // Basah tanpa alarm: merah mati, hijau tetap ditahan (green-suppressed).
   out = faOutputPolicy(true, false, FA_MODE_AUTO, false);
@@ -442,6 +460,7 @@ int main() {
   RUN_TEST(test_fa_adc_to_volts);
   RUN_TEST(test_fa_adc_to_volts_calibrated);
   RUN_TEST(test_fa_sensor_valid);
+  RUN_TEST(test_fa_next_sensor_state);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);

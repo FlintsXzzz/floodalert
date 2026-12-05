@@ -542,7 +542,7 @@ static void sampleSensor() {
   volts = faAdcToVoltsCalibrated(raw, FA_ADC_MIN_MV, FA_ADC_MAX_MV);
 
   const unsigned long now = millis();
-  sensorFault = !faSensorValid(raw);
+  sensorFault = faNextSensorState(sensorFault ? FA_SENSOR_FAULT : FA_SENSOR_VALID, raw) == FA_SENSOR_FAULT;
   // Keputusan bahaya tetap dihitung dari ambang, termasuk saat bacaan berada di
   // tepi rentang: air tinggi yang jenuh boleh menyalakan buzzer. Yang ditekan
   // hanya indikasi AMAN saat gangguan, bukan keluaran peringatan.
