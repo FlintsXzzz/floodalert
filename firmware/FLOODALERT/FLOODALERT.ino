@@ -13,6 +13,8 @@
 #include <ESPmDNS.h>
 #include <LiquidCrystal_I2C.h>
 #include <Preferences.h>
+#include <esp_random.h>
+#include <bootloader_random.h>
 #include "logic.h"
 #include "web_ui.h"
 
@@ -21,8 +23,44 @@
 #include "secrets.h"
 #endif
 
+// Signed OTA is opt-in and needs BOTH flags. UPDATE_SIGN must be supplied as a
+// build flag (-DUPDATE_SIGN) so the Update/ArduinoOTA libraries are compiled
+// with their verifier implementations; defining it only in this sketch would
+// leave those symbols unresolved at link time.
+#if defined(FLOODALERT_OTA_SIGNED) && !defined(UPDATE_SIGN)
+#error "FLOODALERT_OTA_SIGNED memerlukan build flag -DUPDATE_SIGN"
+#endif
+
 #if defined(FLOODALERT_OTA_PASS)
 #include <ArduinoOTA.h>
+#if defined(FLOODALERT_OTA_SIGNED) && __has_include("public_key.h")
+// public_key.h is git-ignored and supplies the *public* verification key only:
+// `extern const uint8_t PUBLIC_KEY[]; extern const size_t PUBLIC_KEY_LEN;`
+// No production key is generated or shipped by this repository.
+#include "public_key.h"
+#define FA_OTA_HAS_PUBLIC_KEY 1
+#endif
+// Build-time length gate; character classes and non-repetition are checked at
+// runtime by faValidOtaPass() in otaSetup().
+static_assert(sizeof(FLOODALERT_OTA_PASS) - 1 >= 12u,
+              "FLOODALERT_OTA_PASS minimal 12 karakter");
+static_assert(sizeof(FLOODALERT_OTA_PASS) - 1 <= 64u,
+              "FLOODALERT_OTA_PASS maksimal 64 karakter");
+#endif
+
+#if defined(FLOODALERT_TOKEN)
+// A configured dashboard token must be cookie-safe and carry at least 128 bits.
+static_assert(sizeof(FLOODALERT_TOKEN) - 1 >= 32u,
+              "FLOODALERT_TOKEN minimal 32 karakter (128-bit)");
+static_assert(sizeof(FLOODALERT_TOKEN) - 1 <= FA_TOKEN_MAX_LEN,
+              "FLOODALERT_TOKEN maksimal 64 karakter");
+#endif
+
+#if defined(FLOODALERT_AP_PASS)
+static_assert(sizeof(FLOODALERT_AP_PASS) - 1 >= 8u,
+              "FLOODALERT_AP_PASS minimal 8 karakter");
+static_assert(sizeof(FLOODALERT_AP_PASS) - 1 <= 63u,
+              "FLOODALERT_AP_PASS maksimal 63 karakter");
 #endif
 
 #if !defined(FLOODALERT_ENABLE_MQTT)
@@ -38,6 +76,15 @@ static inline void mqttLoop() {}
 #ifndef FLOODALERT_SENSOR_INVERT
 #define FLOODALERT_SENSOR_INVERT false
 #endif
+// Optional AP fallback password. When absent (or weak), a fresh random
+// per-device password is generated, stored in NVS and shown on local Serial.
+#ifndef FLOODALERT_AP_PASS
+#define FLOODALERT_AP_PASS ""
+#endif
+// FLOODALERT_AUTH_PUBLIC_READS (when defined) makes /api/history, /api/export
+// and /chart require the dashboard token. By default these read-only endpoints
+// stay public, as before. FLOODALERT_COOKIE_SECURE adds the Secure cookie flag
+// for deployments behind TLS; no HSTS/TLS claim is made by the firmware.
 
 static const int PIN_SENSOR = 34;
 static const int PIN_LED_RED = 26;
@@ -95,8 +142,13 @@ static BootPhase bootPhase = BOOT_WIFI;
 static unsigned long bootMs = 0;
 static char nodeId[7] = {0};
 static char tokenValue[65] = {0};
+// Buffer provisioning token lewat Serial lokal; hanya aktif saat token belum
+// terdaftar. Isinya tidak pernah dicetak kembali oleh firmware.
+static char serialProvisionBuf[65] = {0};
+static size_t serialProvisionLen = 0;
+static bool serialProvisionOverflow = false;
 static char apSsid[32] = {0};
-static char apPass[16] = {0};
+static char apPass[64] = {0};
 
 static int sensorOn = SENSOR_ON_EXAMPLE;
 static int sensorOff = SENSOR_OFF_EXAMPLE;
@@ -146,10 +198,25 @@ static unsigned long lastLcdMs = 0;
 static unsigned long lastSaveMs = 0;
 static unsigned long lastActionMs = 0;
 
-// Throttle percobaan autentikasi (terpisah dari action gate).
-static unsigned int authFailures = 0;
-static unsigned long authBlockedUntilMs = 0;
+// Throttle autentikasi per alamat IP sumber (terpisah dari ACTION_GATE_MS).
+// Tabel terbatas: satu klien yang salah tidak pernah memblokir admin di IP lain.
+#define FA_AUTH_IP_SLOTS 4
+struct FaAuthSlot {
+  uint32_t ip;              // 0 = slot kosong
+  unsigned int failures;
+  unsigned long blockedUntilMs;
+};
+static FaAuthSlot authSlots[FA_AUTH_IP_SLOTS];
 static bool tokenEnrolled = false;
+
+// Draw random bytes only while the entropy source is explicitly enabled, and
+// disable it again before WiFi/ADC are initialised (Espressif requirement).
+// Never fall back to a MAC-derived or fixed value.
+static void faSecureRandom(void *buf, size_t len) {
+  bootloader_random_enable();
+  esp_fill_random(buf, len);
+  bootloader_random_disable();
+}
 
 static const char *onOff(bool value) { return value ? "true" : "false"; }
 static const char *netKey() {
@@ -179,16 +246,33 @@ static void registerMdns() {
 static void otaSetup() {
 #if defined(FLOODALERT_OTA_PASS)
   if (!faValidOtaPass(FLOODALERT_OTA_PASS)) {
-    Serial.println("OTA tidak aktif: sandi lemah (min 12 karakter, 3 kelas)");
+    Serial.println("OTA tidak aktif: sandi lemah (min 12 karakter, >=3 kelas, bukan char tunggal)");
     return;
   }
   if (strcmp(FLOODALERT_OTA_PASS, tokenValue) == 0) {
     Serial.println("OTA tidak aktif: sandi sama dengan token dashboard");
     return;
   }
+#if defined(FLOODALERT_OTA_SIGNED) && !defined(FA_OTA_HAS_PUBLIC_KEY)
+  // Fail closed: signed OTA without a public key is not OTA at all.
+  Serial.println("OTA tidak aktif: FLOODALERT_OTA_SIGNED tanpa public_key.h");
+  return;
+#endif
   ArduinoOTA.setPort(8266);  // bawaan core adalah 3232; kontrak memakai 8266
   ArduinoOTA.setHostname("floodalert");
   ArduinoOTA.setPassword(FLOODALERT_OTA_PASS);
+#if defined(FLOODALERT_OTA_SIGNED)
+  // Verify the firmware signature before flashing. Password protection alone
+  // gives integrity against corruption, NOT authenticity of the sender.
+  static UpdaterRSAVerifier faOtaVerifier(PUBLIC_KEY, PUBLIC_KEY_LEN, HASH_SHA256);
+  ArduinoOTA.setSignature(&faOtaVerifier);
+  Serial.println("OTA: verifikasi tanda tangan aktif");
+#else
+  Serial.println("OTA: sandi saja, tanpa tanda tangan (integritas != autentisitas)");
+#endif
+  // ArduinoOTA.begin() mendaftarkan _arduinoota ke mDNS yang sudah aktif.
+  // registerMdns() memanggil MDNS.end(), jadi layanan dipasang KEMBALI di sana
+  // hanya setelah otaEnabled bernilai true (lihat registerMdns()).
   ArduinoOTA.begin();
   otaEnabled = true;
   Serial.println("OTA aktif: floodalert.local:8266");
@@ -206,32 +290,70 @@ static void otaHandle() {
 static void sendHeaders() {
   server.sendHeader("Content-Security-Policy",
                     "default-src 'none'; style-src 'unsafe-inline'; "
-                    "script-src 'unsafe-inline'; connect-src 'self'");
+                    "script-src 'unsafe-inline'; connect-src 'self'; "
+                    "frame-ancestors 'none'");
+  server.sendHeader("X-Frame-Options", "DENY");
   server.sendHeader("X-Content-Type-Options", "nosniff");
   server.sendHeader("Referrer-Policy", "no-referrer");
   server.sendHeader("Cache-Control", "no-store");
 }
 
-static bool authAllowedNow() {
-  if (authBlockedUntilMs == 0) return true;
-  return (long)(millis() - authBlockedUntilMs) >= 0;
+// Alamat IP klien dipakai sebagai kunci throttle agar satu penyerang tidak
+// pernah memblokir sesi admin dari IP lain (tidak ada global lockout).
+static uint32_t faClientIp() {
+  return (uint32_t)server.client().remoteIP();
 }
 
-static void authNoteFailure() {
-  if (authFailures < 1000u) ++authFailures;
-  const unsigned long backoff = faAuthBackoffMs((int)authFailures);
-  authBlockedUntilMs = (backoff == 0) ? 0 : (millis() + backoff);
+// Return a slot index (or -1) so the auto-generated Arduino prototype stays
+// independent of the FaAuthSlot type declared above.
+static int authSlotFor(uint32_t ip, bool create) {
+  for (int i = 0; i < FA_AUTH_IP_SLOTS; ++i) {
+    if (authSlots[i].ip == ip && ip != 0u) return i;
+  }
+  if (!create) return -1;
+  // Prefer an empty slot; otherwise evict the entry whose block expires first.
+  int victim = 0;
+  for (int i = 0; i < FA_AUTH_IP_SLOTS; ++i) {
+    if (authSlots[i].ip == 0u) {
+      authSlots[i] = FaAuthSlot{ip, 0u, 0UL};
+      return i;
+    }
+    if ((long)(authSlots[i].blockedUntilMs - authSlots[victim].blockedUntilMs) < 0) {
+      victim = i;
+    }
+  }
+  authSlots[victim] = FaAuthSlot{ip, 0u, 0UL};
+  return victim;
 }
 
-static void authNoteSuccess() {
-  authFailures = 0;
-  authBlockedUntilMs = 0;
+static bool authAllowedNow(uint32_t ip) {
+  const int idx = authSlotFor(ip, false);
+  if (idx < 0 || authSlots[idx].blockedUntilMs == 0) return true;
+  return (long)(millis() - authSlots[idx].blockedUntilMs) >= 0;
 }
 
-static void sendAuthThrottled() {
+static void authNoteFailure(uint32_t ip) {
+  const int idx = authSlotFor(ip, true);
+  if (idx < 0) return;
+  if (authSlots[idx].failures < 1000u) ++authSlots[idx].failures;
+  const unsigned long backoff = faAuthBackoffMs((int)authSlots[idx].failures);
+  authSlots[idx].blockedUntilMs = (backoff == 0) ? 0UL : (millis() + backoff);
+}
+
+static void authNoteSuccess(uint32_t ip) {
+  const int idx = authSlotFor(ip, false);
+  if (idx < 0) return;
+  authSlots[idx].failures = 0;
+  authSlots[idx].blockedUntilMs = 0;
+}
+
+static void sendAuthThrottled(uint32_t ip) {
   unsigned long waitS = 1;
-  const long remaining = (long)(authBlockedUntilMs - millis());
-  if (remaining > 0) waitS = ((unsigned long)remaining + 999UL) / 1000UL;
+  const int idx = authSlotFor(ip, false);
+  if (idx >= 0) {
+    const long remaining = (long)(authSlots[idx].blockedUntilMs - millis());
+    if (remaining > 0) waitS = ((unsigned long)remaining + 999UL) / 1000UL;
+  }
   char retry[12];
   snprintf(retry, sizeof(retry), "%lu", waitS);
   server.sendHeader("Retry-After", retry);
@@ -240,8 +362,15 @@ static void sendAuthThrottled() {
 }
 
 static bool authorized() {
-  if (!authAllowedNow()) {
-    sendAuthThrottled();
+  const uint32_t ip = faClientIp();
+  if (!tokenEnrolled) {
+    // A token that was never enrolled must never bypass authorization.
+    sendHeaders();
+    server.send(401, "text/plain; charset=utf-8", "Token belum terdaftar");
+    return false;
+  }
+  if (!authAllowedNow(ip)) {
+    sendAuthThrottled(ip);
     return false;
   }
   char cookie[65];
@@ -249,12 +378,12 @@ static bool authorized() {
                          cookie, sizeof(cookie)) ||
       !faValidCookieValue(cookie, sizeof(cookie) - 1) ||
       !faTokenEquals(cookie, tokenValue)) {
-    authNoteFailure();
+    authNoteFailure(ip);
     sendHeaders();
     server.send(401, "text/plain; charset=utf-8", "Token tidak valid");
     return false;
   }
-  authNoteSuccess();
+  authNoteSuccess(ip);
   return true;
 }
 
@@ -271,62 +400,165 @@ static bool actionAllowed() {
   return true;
 }
 
-static void persistState() {
+// Every NVS write is checked; a failure is logged and reported, never treated
+// as a silent success. The in-memory shadow is updated only after a confirmed
+// write so a subsequent save retries the failed key.
+static bool persistState() {
+  bool ok = true;
   if (sensorOn != persistedOn) {
-    prefs.putInt("sensor_on", sensorOn);
-    persistedOn = sensorOn;
+    if (prefs.putInt("sensor_on", sensorOn) == sizeof(int)) {
+      persistedOn = sensorOn;
+    } else {
+      ok = false; Serial.println("NVS: gagal menulis sensor_on");
+    }
   }
   if (sensorOff != persistedOff) {
-    prefs.putInt("sensor_off", sensorOff);
-    persistedOff = sensorOff;
+    if (prefs.putInt("sensor_off", sensorOff) == sizeof(int)) {
+      persistedOff = sensorOff;
+    } else {
+      ok = false; Serial.println("NVS: gagal menulis sensor_off");
+    }
   }
   if (delayS != persistedDelay) {
-    prefs.putInt("delay_s", delayS);
-    persistedDelay = delayS;
+    if (prefs.putInt("delay_s", delayS) == sizeof(int)) {
+      persistedDelay = delayS;
+    } else {
+      ok = false; Serial.println("NVS: gagal menulis delay_s");
+    }
   }
   if (mode != persistedMode) {
-    prefs.putInt("mode", mode);
-    persistedMode = mode;
+    if (prefs.putInt("mode", mode) == sizeof(int)) {
+      persistedMode = mode;
+    } else {
+      ok = false; Serial.println("NVS: gagal menulis mode");
+    }
+  }
+  return ok;
+}
+
+// Provisioning token dashboard lewat konsol Serial lokal (akses fisik).
+// Firmware TIDAK mencetak token: operator mengetik token 32-64 karakter lalu
+// Enter; token hanya ditulis ke NVS. Non-blok: dipanggil tiap iterasi loop()
+// dan hanya aktif selama token belum terdaftar.
+static void pollSerialProvisioning() {
+  if (tokenEnrolled) {
+    serialProvisionLen = 0;
+    serialProvisionOverflow = false;
+    memset(serialProvisionBuf, 0, sizeof(serialProvisionBuf));
+    return;
+  }
+  while (Serial.available() > 0) {
+    const int ch = Serial.read();
+    if (ch == '\r') continue;
+    if (ch == '\n') {
+      serialProvisionBuf[serialProvisionLen] = '\0';
+      const bool valid = !serialProvisionOverflow &&
+          faValidConfiguredToken(serialProvisionBuf) &&
+          faValidCookieValue(serialProvisionBuf, 64);
+      if (!valid) {
+        Serial.println("Provisioning Serial ditolak: token harus 32-64 karakter cookie-aman");
+      } else if (prefs.putString("token", serialProvisionBuf) != strlen(serialProvisionBuf)) {
+        Serial.println("NVS: gagal menulis token provisioning");
+      } else {
+        snprintf(tokenValue, sizeof(tokenValue), "%s", serialProvisionBuf);
+        if (prefs.putBool("enrolled", true) != 1) {
+          Serial.println("NVS: gagal menulis status enrolled; enrolmen web dapat dicoba lagi");
+        } else {
+          tokenEnrolled = true;
+          Serial.println("Provisioning Serial selesai; token terdaftar");
+        }
+      }
+      memset(serialProvisionBuf, 0, sizeof(serialProvisionBuf));
+      serialProvisionLen = 0;
+      serialProvisionOverflow = false;
+      continue;
+    }
+    if (ch == 8 || ch == 127) {
+      if (serialProvisionLen > 0) {
+        --serialProvisionLen;
+        serialProvisionBuf[serialProvisionLen] = '\0';
+      }
+      serialProvisionOverflow = false;
+      continue;
+    }
+    if (serialProvisionLen < sizeof(serialProvisionBuf) - 1) {
+      serialProvisionBuf[serialProvisionLen++] = (char)ch;
+      serialProvisionBuf[serialProvisionLen] = '\0';
+    } else {
+      serialProvisionOverflow = true;
+    }
   }
 }
 
+// Dipakai HANYA oleh route mutasi (enrolmen/config/override). Origin yang
+// hilang DITOLAK: ini mencegah CSRF dari form lintas-asal yang tidak mengirim
+// header Origin. Permintaan baca (/api/status, /api/history, /chart, /) tidak
+// memanggil helper ini dan tetap tidak terpengaruh.
 static bool originAllowed() {
-  if (!server.hasHeader("Origin")) return true;
+  if (!server.hasHeader("Origin")) return false;
   return faOriginAllowed(server.header("Origin").c_str(), server.header("Host").c_str());
 }
 
+// Read-only endpoints stay public by default. Defining
+// FLOODALERT_AUTH_PUBLIC_READS protects them with the same dashboard token.
+static bool publicReadsAllowed() {
+#if defined(FLOODALERT_AUTH_PUBLIC_READS)
+  return authorized();
+#else
+  return true;
+#endif
+}
+
 static void handleRoot() {
-  // Enrolmen hanya lewat POST: token dikirim di badan request, bukan di URL,
-  // sehingga tidak tertinggal di riwayat peramban maupun Referer.
-  if (server.method() == HTTP_POST && server.hasArg("t")) {
-    // Pertahanan tambahan: bila browser mengirim Origin, harus cocok dengan Host.
-    // curl tidak mengirim Origin, jadi enrolmen lewat baris perintah tetap jalan.
+  // Enrolmen hanya lewat badan POST polos (arg "plain"): token tidak boleh
+  // datang dari query URL (arg t) karena WebServer menggabungkan query dan
+  // badan form, dan URL tertinggal di riwayat/log. Badan polos tidak masuk URL.
+  if (server.method() == HTTP_POST && server.hasArg("plain") &&
+      !server.hasArg("t")) {
+    const uint32_t ip = faClientIp();
+    // Mutasi (termasuk enrolmen) WAJIB mengirim Origin yang cocok persis dengan
+    // Host. Klien baris perintah harus menyertakan header Origin yang sah;
+    // ketiadaan Origin tidak lagi diterima.
     if (!originAllowed()) {
       sendHeaders();
       server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
       return;
     }
-    if (!authAllowedNow()) {
-      sendAuthThrottled();
+    if (!authAllowedNow(ip)) {
+      sendAuthThrottled(ip);
       return;
     }
-    const String presented = server.arg("t");
+    String presented = server.arg("plain");
+    presented.trim();
     if (faValidCookieValue(presented.c_str(), 64) &&
         faTokenEquals(presented.c_str(), tokenValue)) {
-      authNoteSuccess();
-      prefs.putBool("enrolled", true);
+      if (prefs.putBool("enrolled", true) != 1) {
+        Serial.println("NVS: gagal menulis status enrolled");
+        sendHeaders();
+        server.send(503, "text/plain; charset=utf-8", "Gagal menyimpan enrolmen");
+        return;
+      }
+      authNoteSuccess(ip);
       tokenEnrolled = true;
-      char header[128];
+      char header[160];
+#if defined(FLOODALERT_COOKIE_SECURE)
+      // Secure hanya untuk deployment di balik TLS; default LAN HTTP tidak
+      // memakainya agar cookie tetap terkirim. Firmware tidak mengklaim HSTS.
+      snprintf(header, sizeof(header),
+               "%s=%s; HttpOnly; SameSite=Strict; Path=/; Secure",
+               COOKIE_NAME, presented.c_str());
+#else
       snprintf(header, sizeof(header),
                "%s=%s; HttpOnly; SameSite=Strict; Path=/",
                COOKIE_NAME, presented.c_str());
+#endif
       server.sendHeader("Set-Cookie", header);
       server.sendHeader("Location", "/");
       sendHeaders();
       server.send(302, "text/plain; charset=utf-8", "Token tersimpan");
       return;
     }
-    authNoteFailure();
+    authNoteFailure(ip);
   }
   sendHeaders();
   server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
@@ -381,6 +613,7 @@ static int histAt(int i) {
 }
 
 static void handleHistory() {
+  if (!publicReadsAllowed()) return;
   sendHeaders();
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
@@ -397,6 +630,7 @@ static void handleHistory() {
 }
 
 static void handleExport() {
+  if (!publicReadsAllowed()) return;
   sendHeaders();
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "text/csv; charset=utf-8", "");
@@ -411,6 +645,7 @@ static void handleExport() {
 }
 
 static void handleChart() {
+  if (!publicReadsAllowed()) return;
   sendHeaders();
   server.send_P(200, "text/html; charset=utf-8", CHART_HTML);
 }
@@ -448,15 +683,27 @@ static void handleConfig() {
   int newOff = sensorOff;
   int newMode = mode;
   if (server.hasArg("delay_s")) {
-    newDelay = server.arg("delay_s").toInt();
-    if (!faValidDelaySeconds(newDelay)) {
+    if (!faParseStrictInt(server.arg("delay_s").c_str(), &newDelay) ||
+        !faValidDelaySeconds(newDelay)) {
       sendHeaders();
       server.send(400, "text/plain; charset=utf-8", "delay_s harus 5-200 detik");
       return;
     }
   }
-  if (server.hasArg("sensor_on")) newOn = server.arg("sensor_on").toInt();
-  if (server.hasArg("sensor_off")) newOff = server.arg("sensor_off").toInt();
+  if (server.hasArg("sensor_on")) {
+    if (!faParseStrictInt(server.arg("sensor_on").c_str(), &newOn)) {
+      sendHeaders();
+      server.send(400, "text/plain; charset=utf-8", "Histeresis harus 10-20%");
+      return;
+    }
+  }
+  if (server.hasArg("sensor_off")) {
+    if (!faParseStrictInt(server.arg("sensor_off").c_str(), &newOff)) {
+      sendHeaders();
+      server.send(400, "text/plain; charset=utf-8", "Histeresis harus 10-20%");
+      return;
+    }
+  }
   if (server.hasArg("sensor_on") || server.hasArg("sensor_off")) {
     if (!faValidThreshold(newOn, newOff)) {
       sendHeaders();
@@ -478,7 +725,12 @@ static void handleConfig() {
   sensorOn = newOn;
   sensorOff = newOff;
   mode = newMode;
-  persistState();
+  if (!persistState()) {
+    sendHeaders();
+    server.send(503, "text/plain; charset=utf-8",
+                "Konfigurasi aktif di memori; penyimpanan NVS gagal dan akan dicoba lagi");
+    return;
+  }
   handleConfigReadback();
 }
 
@@ -501,17 +753,46 @@ static void handleOverride() {
   }
   if (!authorized() || !actionAllowed()) return;
   mode = newMode;
-  persistState();
-  char body[48];
-  snprintf(body, sizeof(body), "{\"mode\":\"%s\"}", faModeKeyFor(mode));
-  sendHeaders();
-  server.send(200, "application/json", body);
+  if (!persistState()) {
+    sendHeaders();
+    server.send(503, "text/plain; charset=utf-8",
+                "Mode aktif di memori; penyimpanan NVS gagal dan akan dicoba lagi");
+    return;
+  }
+  // Return the FULL status document, not a partial {"mode":...} fragment, so
+  // the dashboard can repaint from the response without stale/empty fields.
+  handleStatus();
+}
+
+// Prepare a strong AP password before any radio/ADC init. A configured
+// FLOODALERT_AP_PASS is honoured only when it passes faValidApPass(); otherwise
+// a fresh 128-bit random passphrase is persisted in the existing Preferences
+// namespace and shown only on the local Serial console for provisioning.
+static void initApPass() {
+#if defined(FLOODALERT_AP_PASS)
+  if (faValidApPass(FLOODALERT_AP_PASS)) {
+    snprintf(apPass, sizeof(apPass), "%s", FLOODALERT_AP_PASS);
+    return;
+  }
+  Serial.println("FLOODALERT_AP_PASS lemah; memakai sandi acak per perangkat");
+#endif
+  const String stored = prefs.getString("ap_pass", "");
+  if (faValidApPass(stored.c_str())) {
+    snprintf(apPass, sizeof(apPass), "%s", stored.c_str());
+    return;
+  }
+  uint8_t seed[16];
+  faSecureRandom(seed, sizeof(seed));
+  faBytesToHex(seed, sizeof(seed), apPass, sizeof(apPass));
+  if (prefs.putString("ap_pass", apPass) != strlen(apPass)) {
+    Serial.println("NVS: gagal menulis ap_pass; sandi hanya berlaku boot ini");
+  }
 }
 
 static void startAccessPoint() {
   const uint64_t mac = ESP.getEfuseMac();
   snprintf(apSsid, sizeof(apSsid), "FLOODALERT-%04X", (unsigned)(mac & 0xFFFFu));
-  faFormatMacToken(mac ^ 0x123456789ABCULL, apPass, sizeof(apPass));
+  // TIDAK ada konstanta XOR-MAC publik: sandi AP bukan turunan MAC.
   WiFi.mode(WIFI_AP);
   WiFi.softAP(apSsid, apPass);
   netState = NET_AP;
@@ -655,13 +936,10 @@ static void refreshLcd() {
     case FA_LCD_READY:  // SCREEN 5 - SYSTEM READY (hanya setelah validasi)
       snprintf(src[0], sizeof(src[0]), "FLOODALERT ONLINE");
       snprintf(src[1], sizeof(src[1]), "SYSTEM READY");
-      if (!tokenEnrolled) {
-        snprintf(src[2], sizeof(src[2]), "TOKEN (CATAT):");
-        snprintf(src[3], sizeof(src[3]), "%.16s", tokenValue);
-      } else {
-        snprintf(src[2], sizeof(src[2]), "MONITORING WATER");
-        snprintf(src[3], sizeof(src[3]), "STATUS: STANDBY");
-      }
+      // Token TIDAK pernah ditampilkan di LCD maupun dicetak ke Serial: kedua
+      // kanal itu pasif dan dapat dilihat siapa pun di dekat perangkat.
+      snprintf(src[2], sizeof(src[2]), "MONITORING WATER");
+      snprintf(src[3], sizeof(src[3]), "STATUS: STANDBY");
       break;
     case FA_LCD_ALARM:
       snprintf(src[0], sizeof(src[0]), "!!! WATER ALERT !!!");
@@ -721,25 +999,54 @@ void setup() {
   const uint64_t mac = ESP.getEfuseMac();
   faMqttDeviceId(mac, nodeId, sizeof(nodeId));
 
-  prefs.begin("floodalert", false);
+  if (!prefs.begin("floodalert", false)) {
+    Serial.println("NVS: gagal membuka namespace floodalert");
+  }
 
-  // Token acak per perangkat, bukan turunan MAC. Disimpan di NVS dan
-  // ditampilkan di LCD sampai enrolmen pertama; tidak pernah dicetak ke Serial.
+  // Semua material rahasia diambil dari RNG perangkat denganEntropi dinyalakan
+  // secara eksplisit, SEBELUM WiFi/ADC diinisialisasi. Token 128-bit = 32 hex.
+  // Tidak ada turunan MAC dan tidak ada esp_random() % dua kali.
+  // Token disimpan di NVS (plaintext), TIDAK dicetak ke Serial/LCD; operator
+  // dapat mengetik token provisioning lewat konsol Serial lokal.
 #if defined(FLOODALERT_TOKEN)
-  snprintf(tokenValue, sizeof(tokenValue), "%s", FLOODALERT_TOKEN);
-  tokenEnrolled = true;
+  if (!faValidConfiguredToken(FLOODALERT_TOKEN)) {
+    Serial.println("FLOODALERT_TOKEN tidak valid; memakai token acak 128-bit");
+    uint8_t tokenBytes[16];
+    faSecureRandom(tokenBytes, sizeof(tokenBytes));
+    faBytesToHex(tokenBytes, sizeof(tokenBytes), tokenValue, sizeof(tokenValue));
+    if (prefs.putString("token", tokenValue) != strlen(tokenValue)) {
+      Serial.println("NVS: gagal menulis token hasil generate");
+    }
+    tokenEnrolled = false;
+  } else {
+    snprintf(tokenValue, sizeof(tokenValue), "%s", FLOODALERT_TOKEN);
+    tokenEnrolled = true;
+  }
 #else
   const String storedToken = prefs.getString("token", "");
-  if (storedToken.length() < 16) {
-    const uint64_t r = ((uint64_t)esp_random() << 32) | (uint64_t)esp_random();
-    snprintf(tokenValue, sizeof(tokenValue), "%016llx", (unsigned long long)r);
-    prefs.putString("token", tokenValue);
+  if (!faValidConfiguredToken(storedToken.c_str())) {
+    uint8_t tokenBytes[16];
+    faSecureRandom(tokenBytes, sizeof(tokenBytes));
+    faBytesToHex(tokenBytes, sizeof(tokenBytes), tokenValue, sizeof(tokenValue));
+    if (prefs.putString("token", tokenValue) != strlen(tokenValue)) {
+      Serial.println("NVS: gagal menulis token hasil generate");
+    }
     tokenEnrolled = false;
   } else {
     snprintf(tokenValue, sizeof(tokenValue), "%s", storedToken.c_str());
     tokenEnrolled = prefs.getBool("enrolled", false);
   }
 #endif
+  if (!tokenEnrolled) {
+    Serial.println("Provisioning: ketik token dashboard 32-64 karakter di Serial monitor lalu Enter");
+  }
+  initApPass();
+
+  // GPIO34 adalah ADC1 input-only. Atur resolusi 12-bit dan attenuasi 11 dB
+  // secara eksplisit (rentang ~150-3100 mV sesuai kalibrasi di logic.h).
+  // Ini konfigurasi perangkat, BUKAN klaim hardware terverifikasi.
+  analogReadResolution(12);
+  analogSetPinAttenuation(PIN_SENSOR, ADC_11db);
 
   sensorOn = prefs.getInt("sensor_on", SENSOR_ON_EXAMPLE);
   sensorOff = prefs.getInt("sensor_off", SENSOR_OFF_EXAMPLE);
@@ -820,6 +1127,7 @@ void setup() {
 
 void loop() {
   const unsigned long now = millis();
+  pollSerialProvisioning();
   server.handleClient();
   otaHandle();
   mqttLoop();

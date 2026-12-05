@@ -134,6 +134,94 @@ void test_fa4_valid_level_and_debounce_need(void) {
   TEST_ASSERT_FALSE(faValidDebounceNeed(65));
 }
 
+void test_fa4_highest_wet_electrode_and_status_level(void) {
+  // Urutan elektroda: active[0]=L1 (terendah) ... active[3]=L4 (tertinggi).
+  bool none[4] = {false, false, false, false};
+  TEST_ASSERT_EQUAL_INT(0, faHighestWetElectrode(none));
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faStatusLevel(none));
+
+  bool l1[4] = {true, false, false, false};
+  TEST_ASSERT_EQUAL_INT(1, faHighestWetElectrode(l1));
+  TEST_ASSERT_EQUAL_INT(FA_WASPADA, faStatusLevel(l1));
+
+  // level_1 + level_2 basah (level_3/4 kering) -> water_level 2, SIAGA.
+  bool l12[4] = {true, true, false, false};
+  TEST_ASSERT_EQUAL_INT(2, faHighestWetElectrode(l12));
+  TEST_ASSERT_EQUAL_INT(FA_SIAGA, faStatusLevel(l12));
+
+  bool l123[4] = {true, true, true, false};
+  TEST_ASSERT_EQUAL_INT(3, faHighestWetElectrode(l123));
+  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(l123));
+
+  bool all[4] = {true, true, true, true};
+  TEST_ASSERT_EQUAL_INT(4, faHighestWetElectrode(all));
+  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(all));
+
+  bool l4only[4] = {false, false, false, true};
+  TEST_ASSERT_EQUAL_INT(4, faHighestWetElectrode(l4only));
+  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(l4only));
+
+  TEST_ASSERT_EQUAL_INT(0, faHighestWetElectrode(nullptr));
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faStatusLevel(nullptr));
+}
+
+void test_fa4_level_fault_gap(void) {
+  // Celah = elektroda kering di bawah elektroda basah (basah di atas kering).
+  bool none[4] = {false, false, false, false};
+  TEST_ASSERT_FALSE(faLevelFault(none));
+
+  bool l1[4] = {true, false, false, false};
+  TEST_ASSERT_FALSE(faLevelFault(l1));
+
+  bool l12[4] = {true, true, false, false};
+  TEST_ASSERT_FALSE(faLevelFault(l12));
+
+  bool all[4] = {true, true, true, true};
+  TEST_ASSERT_FALSE(faLevelFault(all));
+
+  bool gap1[4] = {false, true, false, false};
+  TEST_ASSERT_TRUE(faLevelFault(gap1));
+
+  bool gap2[4] = {true, false, true, false};
+  TEST_ASSERT_TRUE(faLevelFault(gap2));
+
+  bool gap3[4] = {false, false, false, true};
+  TEST_ASSERT_TRUE(faLevelFault(gap3));
+
+  bool gap4[4] = {true, true, false, true};
+  TEST_ASSERT_TRUE(faLevelFault(gap4));
+
+  TEST_ASSERT_FALSE(faLevelFault(nullptr));
+}
+
+void test_fa4_level_name_and_bar(void) {
+  TEST_ASSERT_EQUAL_STRING("NORMAL", faLevelName(0));
+  TEST_ASSERT_EQUAL_STRING("WASPADA", faLevelName(1));
+  TEST_ASSERT_EQUAL_STRING("SIAGA", faLevelName(2));
+  TEST_ASSERT_EQUAL_STRING("BAHAYA", faLevelName(3));
+  TEST_ASSERT_EQUAL_STRING("NORMAL", faLevelName(-1));
+  TEST_ASSERT_EQUAL_STRING("NORMAL", faLevelName(4));
+
+  char bar[6];
+  faLevelBar(0, bar);
+  TEST_ASSERT_EQUAL_STRING("[----]", bar);
+  faLevelBar(1, bar);
+  TEST_ASSERT_EQUAL_STRING("[#---]", bar);
+  faLevelBar(2, bar);
+  TEST_ASSERT_EQUAL_STRING("[##--]", bar);
+  faLevelBar(3, bar);
+  TEST_ASSERT_EQUAL_STRING("[###-]", bar);
+  faLevelBar(4, bar);
+  TEST_ASSERT_EQUAL_STRING("[####]", bar);
+  faLevelBar(-1, bar);
+  TEST_ASSERT_EQUAL_STRING("[----]", bar);   // clamp ke 0
+  faLevelBar(99, bar);
+  TEST_ASSERT_EQUAL_STRING("[####]", bar);   // clamp ke 4
+
+  // out == nullptr -> tanpa efek (tidak crash).
+  faLevelBar(2, nullptr);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa4_level_key);
@@ -143,5 +231,8 @@ int main() {
   RUN_TEST(test_fa4_level_hysteresis);
   RUN_TEST(test_fa4_alarm_outputs);
   RUN_TEST(test_fa4_valid_level_and_debounce_need);
+  RUN_TEST(test_fa4_highest_wet_electrode_and_status_level);
+  RUN_TEST(test_fa4_level_fault_gap);
+  RUN_TEST(test_fa4_level_name_and_bar);
   return UNITY_END();
 }

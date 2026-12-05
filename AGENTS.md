@@ -50,7 +50,7 @@ node --test tests/repo/*.test.js
 
 ## Firmware: opsi kompilasi dan rahasia
 
-- `firmware/FLOODALERT/secrets.h` di-gitignore; salin dari `secrets.example.h`. Tanpa berkas itu firmware tetap build dan jatuh ke AP `FLOODALERT-XXXX` (sandi diturunkan dari MAC, dicetak di Serial).
+- `firmware/FLOODALERT/secrets.h` di-gitignore; salin dari `secrets.example.h`. Tanpa berkas itu firmware tetap build dan jatuh ke AP `FLOODALERT-XXXX` (nama SSID memakai 4 hex MAC terakhir; sandi AP **tidak turunan MAC**, tidak konstanta publik, tidak dibuat di repositori; opsional `FLOODALERT_AP_PASS` bila `faValidApPass` 8..63 ASCII printable tidak satu karakter berulang; bila absent/lemah sandi **acak per perangkat 128-bit/32 hex** disimpan NVS kunci `ap_pass`, persisten; sandi AP dicetak HANYA ke Serial lokal untuk provisioning di `startAccessPoint()`; trusted LAN, tidak TLS).
 - `FLOODALERT_ENABLE_MQTT` + `FLOODALERT_BROKER`: MQTT + discovery Home Assistant (7 entitas). Tanpa define, kode MQTT tidak dikompilasi.
 - `FLOODALERT_OTA_PASS` minimal 12 karakter, memuat >=3 dari 4 kelas (huruf kecil, huruf besar, angka, simbol), tidak satu karakter berulang, listen di `floodalert.local:8266`; tidak boleh sama dengan `FLOODALERT_TOKEN`.
 - `FLOODALERT_SENSOR_INVERT` membalik logika sensor.
@@ -63,3 +63,14 @@ node --test tests/repo/*.test.js
 - Placeholder `[Isi]` dan `[TEMPAT LOGO RESMI SEKOLAH]` sengaja kosong dan dijaga tes — jangan diisi otomatis.
 - `hardware/enclosure/`: `*.stl` sengaja tidak disimpan; ukuran nyata diisi di `params.csv` lalu disalin ke `floodalert_case.scad`.
 - Pintu masuk kerja: `/build-floodalert`, yang mengikuti `AGENTS.md` lalu `docs/QUALITY-BAR.md`.
+
+## Repository Map
+
+A full codemap is available at `codemap.md` in the project root.
+
+Before working on any task, read `codemap.md` to understand:
+- Project architecture and entry points
+- Directory responsibilities and design patterns
+- Data flow and integration points between modules
+
+For deep work on a specific folder, also read that folder's `codemap.md`.

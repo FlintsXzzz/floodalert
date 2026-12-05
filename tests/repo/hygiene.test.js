@@ -1,6 +1,7 @@
 // Menolak peninggalan SMARTLUX di berkas yang dimiliki FLOODALERT.
-// docs/superpowers (desain/rencana), .github (riwayat), CHANGELOG (riwayat),
-// dan tests/repo (guard yang memang menyebut token terlarang) tidak dipindai.
+// docs/superpowers (desain/rencana), .github selain CODEOWNERS (riwayat),
+// CHANGELOG (riwayat), dan tests/repo (guard yang memang menyebut token
+// terlarang) tidak dipindai. CODEOWNERS tetap dipindai (M-14).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -12,13 +13,18 @@ const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const SKIP_DIRS = new Set(['.git', '.pio', '.superpowers', 'node_modules', 'superpowers', '.github', '.ruff_cache', '.opencode']);
 const SKIP_FILES = new Set(['CHANGELOG.md']);
 const TEXT_EXT = new Set(['.md', '.ino', '.h', '.hpp', '.cpp', '.ini', '.js', '.yml', '.yaml', '.csv', '.scad', '.txt', '.example']);
-const ALLOWED_EXTLESS = new Set(['.gitignore', 'LICENSE']);
+const ALLOWED_EXTLESS = new Set(['.gitignore', 'LICENSE', 'CODEOWNERS']);
 const LEGACY = /\b(?:LDR|PIR|MOSFET|OLED|BH1750)\b|SLX_|smartlux/gi;
 
 function* sourceFiles(dir = root) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (SKIP_DIRS.has(entry.name)) continue;
     const full = path.join(dir, entry.name);
+    if (entry.name === '.github' && entry.isDirectory()) {
+      const codeowners = path.join(full, 'CODEOWNERS');
+      if (fs.existsSync(codeowners)) yield codeowners;
+      continue;
+    }
+    if (SKIP_DIRS.has(entry.name)) continue;
     if (entry.isDirectory()) {
       if (full === path.join(root, 'tests', 'repo')) continue;
       yield* sourceFiles(full);

@@ -1,8 +1,9 @@
 # Deepwork session state (local only)
 .slim/deepwork/
 
-# Firmware secrets — never commit WiFi credentials
+# Firmware secrets — never commit WiFi credentials or signing keys
 firmware/FLOODALERT/secrets.h
+firmware/FLOODALERT/public_key.h
 
 # Local environment files — never commit credentials or tokens
 .env

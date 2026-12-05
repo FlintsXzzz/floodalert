@@ -9,6 +9,7 @@
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -190,6 +191,35 @@ static inline bool faValidDelaySeconds(int seconds) {
   return seconds >= 5 && seconds <= 200;
 }
 
+// Parser integer ketat untuk argumen konfigurasi: tanda opsional tunggal lalu
+// satu digit atau lebih, tanpa spasi/sampah lain. Overflow di luar rentang
+// int ditolak saat akumulasi (tanpa UB); `out` hanya ditulis bila sukses.
+static inline bool faParseStrictInt(const char *text, int *out) {
+  if (!text || !out || !*text) return false;
+  const char *p = text;
+  bool negative = false;
+  if (*p == '-' || *p == '+') {
+    negative = (*p == '-');
+    ++p;
+  }
+  if (!*p) return false;
+  const unsigned long long limit =
+      negative ? 2147483648ULL : 2147483647ULL;
+  unsigned long long value = 0;
+  for (; *p; ++p) {
+    if (*p < '0' || *p > '9') return false;
+    const unsigned long long digit = (unsigned long long)(*p - '0');
+    if (value > (limit - digit) / 10ULL) return false;
+    value = value * 10ULL + digit;
+  }
+  if (negative) {
+    *out = (value == 2147483648ULL) ? INT_MIN : -(int)value;
+  } else {
+    *out = (int)value;
+  }
+  return true;
+}
+
 // Authentication backoff: two free attempts, then 1s, 2s, 4s ... capped at
 // 60s. Returns the lockout window in milliseconds (0 = proceed now). A
 // permanent lockout is avoided so a remote attacker cannot brick the device.
@@ -237,21 +267,71 @@ static inline bool faFormatMacToken(uint64_t mac, char *out, size_t size) {
   return true;
 }
 
-// Constant-time, NULL-safe token comparison.
+// Maximum token length accepted by the cookie and by faTokenEquals(). A
+// generated token is 32 lowercase hex chars (128 bits); a configured token may
+// be up to 64 cookie-safe chars. Comparison always runs over the full width so
+// the running time does not depend on where the first difference occurs.
+#define FA_TOKEN_MAX_LEN 64u
+
+// Constant-time (over FA_TOKEN_MAX_LEN bytes), NULL-safe token comparison.
+// Empty tokens are never accepted. Inputs longer than FA_TOKEN_MAX_LEN are
+// rejected after the fixed-width loop rather than silently truncated.
 static inline bool faTokenEquals(const char *a, const char *b) {
-  if (!a || !b) return false;
+  if (!a || !b || !*a || !*b) return false;
   size_t ia = 0;
   size_t ib = 0;
   unsigned char diff = 0;
-  for (;;) {
+  for (size_t i = 0; i < FA_TOKEN_MAX_LEN; ++i) {
     const char ca = a[ia];
     const char cb = b[ib];
     diff |= (unsigned char)(ca ^ cb);
-    if (ca == '\0' && cb == '\0') break;
-    if (ca != '\0') ++ia;
-    if (cb != '\0') ++ib;
+    if (ca) ++ia;
+    if (cb) ++ib;
   }
-  return diff == 0;
+  return diff == 0 && a[ia] == '\0' && b[ib] == '\0';
+}
+
+// A configured FLOODALERT_TOKEN must be cookie-safe and at least 128 bits
+// worth of hex (32 chars). Short/empty tokens are rejected at build time via
+// static_assert in the sketch and here at runtime for host tests.
+static inline bool faValidConfiguredToken(const char *token) {
+  if (!token) return false;
+  size_t n = 0;
+  for (const char *p = token; *p; ++p) {
+    const unsigned char c = (unsigned char)*p;
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+    if (!ok) return false;
+    if (++n > FA_TOKEN_MAX_LEN) return false;
+  }
+  return n >= 32u;
+}
+
+// AP fallback password policy: 8..63 printable ASCII, not all one character.
+// Used only for the optional FLOODALERT_AP_PASS override; the normal path uses
+// a fresh random password instead of any MAC-derived value.
+static inline bool faValidApPass(const char *pass) {
+  if (!pass) return false;
+  size_t n = 0;
+  bool differs = false;
+  for (const char *p = pass; *p; ++p) {
+    const unsigned char c = (unsigned char)*p;
+    if (c < 0x20u || c > 0x7Eu) return false;
+    if (n > 0 && c != (unsigned char)pass[0]) differs = true;
+    if (++n > 63u) return false;
+  }
+  return n >= 8u && differs;
+}
+
+// Render n random bytes as 2*n lowercase hex chars plus NUL.
+static inline bool faBytesToHex(const uint8_t *bytes, size_t n, char *out, size_t outSize) {
+  if (!bytes || !out || outSize < 2u * n + 1u) return false;
+  for (size_t i = 0; i < n; ++i) {
+    out[2u * i] = kHex[(unsigned)(bytes[i] >> 4)];
+    out[2u * i + 1u] = kHex[(unsigned)(bytes[i] & 0x0Fu)];
+  }
+  out[2u * n] = '\0';
+  return true;
 }
 
 // Cookie values use only letters, digits, '_', '-' and '.'. Length 1..maxLen.
@@ -390,14 +470,18 @@ static inline const FaMqttEntity *faMqttEntities(size_t *count) {
   return kEntities;
 }
 
-// Append `fmt` into buf at offset; returns the new offset or 0 on failure.
+// Append `fmt` into buf at offset. Returns the new offset on success (which
+// legitimately equals `offset` when the formatted output is empty) or the
+// distinct FA_APPEND_FAIL sentinel on truncation/encoding failure. Callers
+// MUST compare against the sentinel, never against 0.
+#define FA_APPEND_FAIL ((size_t)-1)
 static inline size_t faAppendf(char *buf, size_t size, size_t offset, const char *fmt, ...) {
-  if (!buf || !fmt || offset >= size) return 0;
+  if (!buf || !fmt || offset >= size) return FA_APPEND_FAIL;
   va_list ap;
   va_start(ap, fmt);
   const int w = vsnprintf(buf + offset, size - offset, fmt, ap);
   va_end(ap);
-  if (w < 0 || (size_t)w >= size - offset) return 0;
+  if (w < 0 || (size_t)w >= size - offset) return FA_APPEND_FAIL;
   return offset + (size_t)w;
 }
 
@@ -416,36 +500,36 @@ static inline size_t faBuildDiscoveryConfig(const FaMqttEntity *entity, const ch
       prefix, node, FA_MQTT_TOPIC_STATE_SUFFIX,
       prefix, node, FA_MQTT_TOPIC_LWT_SUFFIX,
       prefix, node, FA_MQTT_TOPIC_STATE_SUFFIX);
-  if (n == 0) return 0;
+  if (n == FA_APPEND_FAIL) return 0;
   pos = n;
   if (entity->payloadOn) {
     n = faAppendf(out, size, pos, ",\"payload_on\":\"%s\"", entity->payloadOn);
-    if (n == 0) return 0;
+    if (n == FA_APPEND_FAIL) return 0;
     pos = n;
   }
   if (entity->payloadOff) {
     n = faAppendf(out, size, pos, ",\"payload_off\":\"%s\"", entity->payloadOff);
-    if (n == 0) return 0;
+    if (n == FA_APPEND_FAIL) return 0;
     pos = n;
   }
   if (entity->deviceClass) {
     n = faAppendf(out, size, pos, ",\"device_class\":\"%s\"", entity->deviceClass);
-    if (n == 0) return 0;
+    if (n == FA_APPEND_FAIL) return 0;
     pos = n;
   }
   if (entity->unit) {
     n = faAppendf(out, size, pos, ",\"unit_of_measurement\":\"%s\"", entity->unit);
-    if (n == 0) return 0;
+    if (n == FA_APPEND_FAIL) return 0;
     pos = n;
   }
   n = faAppendf(out, size, pos,
       ",\"device\":{\"identifiers\":[\"%s_%s\"],\"name\":\"FLOODALERT %s\","
       "\"manufacturer\":\"FLOODALERT\",\"model\":\"FLOODALERT Water Level Alarm\","
-      "\"sw_version\":\"2.0\",\"configuration_url\":\"http://floodalert.local/\"},"
-      "\"origin\":{\"name\":\"FLOODALERT firmware\",\"sw\":\"2.0\","
+      "\"sw_version\":\"v0.2.0\",\"configuration_url\":\"http://floodalert.local/\"},"
+      "\"origin\":{\"name\":\"FLOODALERT firmware\",\"sw\":\"v0.2.0\","
       "\"url\":\"https://github.com/FlintsXzzz/floodalert\"}}",
       prefix, node, entity->id);
-  if (n == 0) return 0;
+  if (n == FA_APPEND_FAIL) return 0;
   return n;
 }
 
@@ -528,10 +612,29 @@ static inline bool faSplitAuthority(const char *authority, size_t len,
   return true;
 }
 
-static inline unsigned faPortNumber(const char *port, size_t len, unsigned fallback) {
-  if (!port || len == 0) return fallback;
+// Strict decimal port parser: rejects empty input, non-digits, overlong
+// strings (>5 digits), arithmetic overflow, port 0 and ports above 65535.
+// Returns false on any invalid input; `out` is written only on success.
+static inline bool faParsePort(const char *port, size_t len, unsigned *out) {
+  if (!port || !out || len == 0 || len > 5u) return false;
   unsigned value = 0;
-  for (size_t i = 0; i < len; ++i) value = value * 10u + (unsigned)(port[i] - '0');
+  for (size_t i = 0; i < len; ++i) {
+    const char c = port[i];
+    if (c < '0' || c > '9') return false;
+    const unsigned digit = (unsigned)(c - '0');
+    if (value > (65535u - digit) / 10u) return false;
+    value = value * 10u + digit;
+  }
+  if (value == 0u || value > 65535u) return false;
+  *out = value;
+  return true;
+}
+
+// Compatibility wrapper: returns `fallback` for absent/invalid ports. Callers
+// that must reject an explicit invalid port use faParsePort directly.
+static inline unsigned faPortNumber(const char *port, size_t len, unsigned fallback) {
+  unsigned value = 0;
+  if (!faParsePort(port, len, &value)) return fallback;
   return value;
 }
 
@@ -562,8 +665,12 @@ static inline bool faOriginAllowed(const char *origin, const char *host) {
   size_t hostLen = strlen(hostValue);
   if (!faSplitAuthority(hostValue, hostLen, &hHost, &hHostLen, &hPort, &hPortLen)) return false;
   if (!faAuthorityEqual(oHost, oHostLen, hHost, hHostLen)) return false;
-  unsigned expectedPort = faPortNumber(hPort, hPortLen, https ? 443u : 80u);
-  unsigned actualPort = faPortNumber(oPort, oPortLen, https ? 443u : 80u);
+  // An explicitly supplied port must be a valid 1..65535 decimal number: an
+  // invalid port is rejected, never silently replaced by the scheme default.
+  unsigned expectedPort = https ? 443u : 80u;
+  unsigned actualPort = https ? 443u : 80u;
+  if (hPortLen > 0 && !faParsePort(hPort, hPortLen, &expectedPort)) return false;
+  if (oPortLen > 0 && !faParsePort(oPort, oPortLen, &actualPort)) return false;
   return expectedPort == actualPort;
 }
 
