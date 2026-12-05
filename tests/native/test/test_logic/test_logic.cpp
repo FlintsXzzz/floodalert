@@ -157,6 +157,31 @@ void test_fa_next_persist(void) {
   TEST_ASSERT_EQUAL_STRING("saving", faPersistStateKey(FA_PERSIST_SAVING));
 }
 
+// --- transisi auth backoff murni ---------------------------------------------
+// Kegagalan dicatat pemanggil lewat blockedUntilMs di masa depan (hasil
+// faAuthBackoffMs); fungsi murni hanya memproyeksikan open/blocked.
+void test_fa_next_auth_state(void) {
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_BLOCKED,
+                        faNextAuthState(FA_AUTH_OPEN, false, 1000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_BLOCKED,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 1000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 2000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 3000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_BLOCKED, true, 1000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_OPEN, false, 1000UL, 0UL));
+  // Rollover 32-bit: sebelum deadline -> blocked; sesudah wrap -> open.
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_BLOCKED,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 0xFFFFFF00UL, 0xFFFFFFF0UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 0x10UL, 0xFFFFFFF0UL));
+  TEST_ASSERT_EQUAL_STRING("open", faAuthStateKey(FA_AUTH_OPEN));
+  TEST_ASSERT_EQUAL_STRING("blocked", faAuthStateKey(FA_AUTH_BLOCKED));
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -562,6 +587,7 @@ int main() {
   RUN_TEST(test_fa_next_alarm);
   RUN_TEST(test_fa_next_net_state);
   RUN_TEST(test_fa_next_persist);
+  RUN_TEST(test_fa_next_auth_state);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);

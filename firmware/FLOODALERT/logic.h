@@ -275,6 +275,27 @@ static inline const char *faPersistStateKey(FaPersistState state) {
   }
 }
 
+// Auth backoff projection. Pure: the caller owns the failure counter, the
+// backoff computation (faAuthBackoffMs), and the blockedUntil timestamp.
+// A recorded failure is visible here only as a blockedUntil in the future.
+// Deadline comparison uses the signed 32-bit difference trick, truncated
+// explicitly so host tests reproduce ESP32 millis() rollover; blockedUntil
+// == 0 means no block is armed.
+enum FaAuthState { FA_AUTH_OPEN, FA_AUTH_BLOCKED };
+
+static inline FaAuthState faNextAuthState(FaAuthState current, bool authSuccess,
+                                          unsigned long nowMs,
+                                          unsigned long blockedUntilMs) {
+  (void)current;
+  if (authSuccess || blockedUntilMs == 0UL) return FA_AUTH_OPEN;
+  return (int32_t)(uint32_t)(nowMs - blockedUntilMs) >= 0 ? FA_AUTH_OPEN
+                                                          : FA_AUTH_BLOCKED;
+}
+
+static inline const char *faAuthStateKey(FaAuthState state) {
+  return state == FA_AUTH_OPEN ? "open" : "blocked";
+}
+
 // Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
 // merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
 // tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.

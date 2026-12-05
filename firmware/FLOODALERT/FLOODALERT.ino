@@ -215,8 +215,8 @@ static void sendHeaders() {
 }
 
 static bool authAllowedNow() {
-  if (authBlockedUntilMs == 0) return true;
-  return (long)(millis() - authBlockedUntilMs) >= 0;
+  return faNextAuthState(authBlockedUntilMs ? FA_AUTH_BLOCKED : FA_AUTH_OPEN,
+                         false, millis(), authBlockedUntilMs) == FA_AUTH_OPEN;
 }
 
 static void authNoteFailure() {
