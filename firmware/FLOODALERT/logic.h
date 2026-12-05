@@ -196,6 +196,29 @@ static inline const char *faAlarmStateKey(FaAlarmState state) {
   }
 }
 
+// Network bootstrap as an explicit state. Pure transition only: the caller
+// owns WiFi.mode/begin, mDNS, AP startup, and the timeout clock. Once STA
+// or AP is reached the state is terminal here (no roaming model), matching
+// the previous behaviour. Connected takes precedence over timedOut,
+// matching the previous if/else-if order in loop().
+enum FaNetState { FA_NET_CONNECTING, FA_NET_STA, FA_NET_AP };
+
+static inline FaNetState faNextNetState(FaNetState current, bool connected,
+                                        bool timedOut) {
+  if (current != FA_NET_CONNECTING) return current;
+  if (connected) return FA_NET_STA;
+  if (timedOut) return FA_NET_AP;
+  return FA_NET_CONNECTING;
+}
+
+static inline const char *faNetStateKey(FaNetState state) {
+  switch (state) {
+    case FA_NET_STA: return "sta";
+    case FA_NET_AP: return "ap";
+    default: return "connecting";
+  }
+}
+
 // Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
 // merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
 // tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.

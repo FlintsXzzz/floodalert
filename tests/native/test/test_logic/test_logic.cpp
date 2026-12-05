@@ -102,6 +102,19 @@ void test_fa_next_alarm(void) {
   TEST_ASSERT_EQUAL_STRING("hold", faAlarmStateKey(FA_ALARM_HOLD));
 }
 
+// --- transisi jaringan murni -------------------------------------------------
+void test_fa_next_net_state(void) {
+  TEST_ASSERT_EQUAL_INT(FA_NET_STA, faNextNetState(FA_NET_CONNECTING, true, false));
+  TEST_ASSERT_EQUAL_INT(FA_NET_AP, faNextNetState(FA_NET_CONNECTING, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_NET_CONNECTING, faNextNetState(FA_NET_CONNECTING, false, false));
+  TEST_ASSERT_EQUAL_INT(FA_NET_STA, faNextNetState(FA_NET_STA, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_NET_AP, faNextNetState(FA_NET_AP, true, false));
+  TEST_ASSERT_EQUAL_INT(FA_NET_STA, faNextNetState(FA_NET_CONNECTING, true, true));
+  TEST_ASSERT_EQUAL_STRING("connecting", faNetStateKey(FA_NET_CONNECTING));
+  TEST_ASSERT_EQUAL_STRING("sta", faNetStateKey(FA_NET_STA));
+  TEST_ASSERT_EQUAL_STRING("ap", faNetStateKey(FA_NET_AP));
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -505,6 +518,7 @@ int main() {
   RUN_TEST(test_fa_sensor_valid);
   RUN_TEST(test_fa_next_sensor_state);
   RUN_TEST(test_fa_next_alarm);
+  RUN_TEST(test_fa_next_net_state);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);

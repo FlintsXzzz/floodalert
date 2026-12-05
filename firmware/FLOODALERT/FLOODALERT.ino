@@ -824,11 +824,15 @@ void loop() {
   mqttLoop();
 
   if (netState == NET_CONNECTING) {
-    if (WiFi.status() == WL_CONNECTED) {
+    const bool connected = WiFi.status() == WL_CONNECTED;
+    const FaNetState nextNet =
+        faNextNetState(FA_NET_CONNECTING, connected,
+                       !connected && now - bootMs >= STA_TIMEOUT_MS);
+    if (nextNet == FA_NET_STA) {
       netState = NET_STA;
       registerMdns();
       Serial.print("IP: "); Serial.println(WiFi.localIP());
-    } else if (now - bootMs >= STA_TIMEOUT_MS) {
+    } else if (nextNet == FA_NET_AP) {
       startAccessPoint();
     }
   }
