@@ -47,7 +47,7 @@ selesai), `AGENTS.md` (instruksi agen + batasan desain yang mengikat).
   berkas teks (termasuk `codemap.md`) menolak token komponen proyek pendahulu +
   `batasAir = 1500` (bukan nilai final; perlu marker `bukan nilai final`); JS `function` di HTML satu spasi; placeholder `[Isi]` +
   `[TEMPAT LOGO RESMI SEKOLAH]`; angka RAB `Rp168.000`/`Rp203.000`; baris `function`;
-  `.pio/`, `secrets.h`, `public_key.h`, `*.stl`, `*.ino.cpp` tidak di-commit.
+  `.pio/`, `secrets.h`, `*.stl`, `*.ino.cpp` tidak di-commit.
 - **Hardware gate:** LCD wajib + verifikasi dari foto bagian belakang LCD (LCD
   paralel 16 pin = hentikan, redesain; tidak membuat varian firmware kedua);
   SDA/SCL ≤3,6 V; satu sumber 5 V teratur; pin LCD I2C 0x27/0x3F; `*.stl` tidak
@@ -119,5 +119,5 @@ OTA port 8266; MQTT + 7 entitas Home Assistant opsional.
 | `.github/SECURITY.md` | Kebijakan keamanan (di `.github/`, dikecualikan hygiene + codemap) |
 | `LICENSE` | Lisensi |
 | `README.md` | README akar |
-| `.gitignore` | Pengecualian build/secrets/`public_key.h`/STL (dilacak codemap) |
+| `.gitignore` | Pengecualian build/secrets/STL (dilacak codemap) |
 | `codemap.md` | Peta kode ini |

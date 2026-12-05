@@ -14,8 +14,8 @@
 // #define FLOODALERT_SSID "GANTI_SSID"
 // #define FLOODALERT_PASS "GANTI_PASSWORD"
 
-// Token dashboard (opsional). Tanpa ini, firmware MEMBUAT token acak 128-bit
-// (esp_random()) sekali, menyimpannya di NVS, TIDAK mencetaknya ke Serial.
+// Token dashboard (opsional). Tanpa ini, firmware MEMBUAT token acak 64-bit
+// (16 heks, dua esp_random()) sekali, menyimpannya di NVS, TIDAK mencetaknya ke Serial.
 // Pada boot pertama (belum pernah enroll) token sementara ditampilkan di LCD
 // `TOKEN (CATAT)` sampai Anda menyerahkan sekali lewat POST; setelah itu token
 // tetap. Aturan token bila didefinisikan manual: 1-64 karakter huruf/angka/_/-/.

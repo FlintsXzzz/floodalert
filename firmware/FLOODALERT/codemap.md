@@ -137,47 +137,41 @@ Satu tingkat peringatan saja: normal atau bahaya.
   kosong/placeholder `GANTI_BROKER`; broker TEST-NET-1 `192.0.2.10` dua kali
   hanya uji kompilasi CI, bukan produksi), lalu `mqttLoop()` dipanggil
   tiap `loop()` tetapi no-op kecuali `netState == NET_STA`. `faMqttConnect()`
-  memasang LWT "offline"/"online", kredensial `FLOODALERT_MQTT_USER` +
-  `FLOODALERT_MQTT_PASS` keduanya-atau-tidak, `faMqttAnnounce()` mengirim
-  7 entitas discovery dari `faMqttEntities()` secara retained, lalu telemetry
+  memasang LWT "offline"/"online" tanpa kredensial (username/password
+  `nullptr`), `faMqttAnnounce()` mengirim 7 entitas discovery dari
+  `faMqttEntities()` secara retained, lalu telemetry
   `buildStatusJson(..., true)` tiap `FA_MQTT_PUBLISH_MS` = 2000 UL. Backoff
-  `faMqttNextBackoffMs` dibatasi `FA_MQTT_BACKOFF_CAP_MS`. TLS opsional
-  `FLOODALERT_MQTT_TLS` (`WiFiClientSecure`, CA wajib `FLOODALERT_MQTT_CA_CERT`,
-  `setCACert`, tanpa bypass CA/`setInsecure`; default port 1883, TLS 8883,
-  `FLOODALERT_MQTT_PORT` override; `FA_MQTT_BUFFER_SIZE` 1536).
+  `faMqttNextBackoffMs` dibatasi `FA_MQTT_BACKOFF_CAP_MS`. Tidak ada TLS
+  pada basis ini: teks polos ke broker di port tetap 1883
+  (`setServer(FA_MQTT_BROKER, 1883)`, `FA_MQTT_BUFFER_SIZE` 1536).
 - NVS: namespace `floodalert`, kunci `sensor_on`, `sensor_off`, `delay_s`,
-  `mode`, `token`, `enrolled`, `ap_pass`; `persistState()` memakai bayangan
+  `mode`, `token`, `enrolled`; `persistState()` memakai bayangan
   `persistedOn`/`persistedOff`/`persistedDelay`/`persistedMode` agar hanya
-  nilai berubah yang ditulis (tiap `SAVE_MS`). Token acak 128-bit (32 hex)
-  dihasilkan `faSecureRandom` (`esp_fill_random` dengan
-  `bootloader_random_enable`/`bootloader_random_disable`, tidak fallback
-  MAC/ter-fixed) + `faBytesToHex`, disimpan sekali NVS `token`, tidak dicetak
-  ke Serial maupun LCD; `FLOODALERT_TOKEN` bila lolos `faValidConfiguredToken`
-  (cookie-safe 32..64, bukan sama dengan sandi OTA) + `enrolled`. Sandi AP
-  acak per perangkat disimpan NVS `ap_pass`. NVS namespace `floodalert`
-  (plaintext); token bukan pengganti TLS.
+  nilai berubah yang ditulis (berkala tiap `SAVE_MS` lewat mesin
+  persistensi, dan langsung dari handler konfigurasi). Token:
+  `FLOODALERT_TOKEN` bila terdefinisi; selain itu token NVS tersimpan
+  (>=16 karakter) dipakai, atau dibuat sekali 64-bit dari dua
+  `esp_random()` (16 hex) dan disimpan di NVS `token` — tidak dicetak ke
+  Serial, tetapi 16 karakter pertamanya ditampilkan di LCD `TOKEN (CATAT)`
+  sampai enroll. Sandi AP tidak disimpan di NVS (lihat WiFi/OTA). NVS
+  namespace `floodalert` (plaintext); token bukan pengganti TLS.
 - WiFi/OTA: jika `FLOODALERT_SSID` kosong atau STA gagal dalam
   `STA_TIMEOUT_MS` = 20000 UL, `startAccessPoint()` membuat SSID
   `FLOODALERT-%04X` (`FLOODALERT-XXXX`, 4 digit hex terakhir MAC);
-  `netState = NET_AP`. Sandi AP dari `initApPass()`, BUKAN dari
-  `faFormatMacToken`: `FLOODALERT_AP_PASS` bila lolos `faValidApPass`
-  (8..63 ASCII printable, tidak satu karakter berulang); jika absent/lemah,
-  128-bit acak (`faSecureRandom` + `faBytesToHex`, 32 hex) disimpan NVS kunci
-  `ap_pass`, persisten; sandi tidak turunan MAC, tidak konstanta publik;
-  dicetak HANYA ke Serial lokal untuk provisioning; trusted LAN, tidak TLS.
-  `faFormatMacToken` (48-bit MAC → 12 hex, `static inline`, diuji native)
-  hanya formatter MAC di `logic.h`, tidak dipakai untuk sandi AP; id MQTT
-  terpisah `faMqttDeviceId`. `registerMdns()` mendaftar `floodalert.local`.
-  Jika `FLOODALERT_OTA_PASS` valid (`faValidOtaPass`: 12..64 karakter,
-  >=3 dari 4 kelas, tidak satu karakter berulang, tidak sama dengan token
-  dashboard), `otaSetup()` menjalankan ArduinoOTA di port 8266 dan
-  `otaHandle()` memanggil `ArduinoOTA.handle()` di `loop()`. Sandi OTA memberi
-  integritas BUKAN autentisitas. OTA bertanda tangan opsional:
-  `FLOODALERT_OTA_SIGNED` + build flag `-DUPDATE_SIGN` + `public_key.h`
-  (kunci PUBLIK saja; `__has_include`; `PUBLIC_KEY`/`PUBLIC_KEY_LEN` DER SPKI
-  RSA; `UpdaterRSAVerifier` SHA-256); fail-closed bila `public_key.h` hilang
-  atau `-DUPDATE_SIGN` tidak diset. Kunci privat disimpan aman di luar repo;
-  tidak ada secret output.
+  `netState = NET_AP`. Sandi AP diturunkan dari MAC:
+  `faFormatMacToken(mac ^ 0x123456789ABCULL, ...)` menghasilkan 12 hex
+  (`static inline` di `logic.h`, diuji native); sandi dicetak ke Serial
+  lokal di `startAccessPoint()` untuk provisioning; ia bukan acak per
+  perangkat dan tidak disimpan di NVS. Trusted LAN, tidak ada TLS. Id MQTT
+  terpisah memakai `faMqttDeviceId`. `registerMdns()` mendaftar
+  `floodalert.local`. Jika `FLOODALERT_OTA_PASS` valid (`faValidOtaPass`:
+  12..64 karakter, >=3 dari 4 kelas, tidak satu karakter berulang, tidak
+  sama dengan token dashboard), `otaSetup()` menjalankan ArduinoOTA di
+  port 8266 dengan callback B-lite flag-only (`onStart`/`onEnd`/`onError`,
+  tanpa `onProgress`; lihat tabel mesin status) dan `otaHandle()`
+  memanggil `ArduinoOTA.handle()` di `loop()`. Tidak ada verifikasi tanda
+  tangan OTA pada basis ini; sandi OTA adalah satu-satunya perlindungan
+  (LAN tepercaya).
 
 ## Integration
 
@@ -193,25 +187,22 @@ Satu tingkat peringatan saja: normal atau bahaya.
   `esp32:esp32:esp32` dan pustaka versi tetap.
 - `secrets.example.h` adalah templat untuk `secrets.h` (di-gitignore);
   semua define sengaja dikomentari. Placeholder: `FLOODALERT_SSID`,
-  `FLOODALERT_PASS`, `FLOODALERT_TOKEN`, `FLOODALERT_AP_PASS`,
-  `FLOODALERT_OTA_PASS`, `FLOODALERT_OTA_SIGNED`, `FLOODALERT_ENABLE_MQTT`,
-  `FLOODALERT_BROKER`, `FLOODALERT_MQTT_USER`, `FLOODALERT_MQTT_PASS`,
-  `FLOODALERT_MQTT_TLS`, `FLOODALERT_MQTT_CA_CERT`, `FLOODALERT_MQTT_PORT`,
-  `FLOODALERT_AUTH_PUBLIC_READS`, `FLOODALERT_COOKIE_SECURE`,
+  `FLOODALERT_PASS`, `FLOODALERT_TOKEN`, `FLOODALERT_OTA_PASS`,
+  `FLOODALERT_ENABLE_MQTT`, `FLOODALERT_BROKER`,
   `FLOODALERT_SENSOR_INVERT`. Tanpa `secrets.h`, firmware tetap build dan
   jatuh ke AP fallback.
 
 ### Per-file
 
-- `FLOODALERT.ino`: glue hardware, konfigurasi pin, NVS, WiFi/AP (`initApPass`
-  + `startAccessPoint`), `faSecureRandom` (`esp_fill_random` +
-  `bootloader_random_enable`/`bootloader_random_disable`), mDNS, OTA
-  (`otaSetup`/`otaHandle`, OTA bertanda tangan opsional), rute HTTP, sampling
-  ADC, output GPIO, refresh LCD, dan `setup()`/`loop()`.
+- `FLOODALERT.ino`: glue hardware, konfigurasi pin, NVS, WiFi/AP
+  (`startAccessPoint`, sandi AP format MAC), pembuatan token di `setup()`
+  (`esp_random()` 64-bit bila token belum ada), mDNS, OTA
+  (`otaSetup`/`otaHandle` B-lite), rute HTTP, sampling ADC, output GPIO,
+  refresh LCD, dan `setup()`/`loop()`.
 - `logic.h`: logika murni tanpa Arduino - ADC, median-5, histeresis basah,
-  kebijakan output, mode, auth/token/cookie, `faValidConfiguredToken`,
-  `faValidApPass`, `faValidOtaPass`, `faFormatMacToken`, `faMqttDeviceId`,
-  `faBytesToHex`, origin check, topik dan entitas MQTT, serta state machine
+  kebijakan output, mode, auth/token/cookie, `faTokenEquals`,
+  `faFindCookieValue`, `faValidOtaPass`, `faFormatMacToken`, `faMqttDeviceId`,
+  origin check, topik dan entitas MQTT, serta state machine
   dan seni ASCII LCD.
 - `logic4.h`: header murni terpisah untuk skema empat tingkat digital
   (`FA_NORMAL`, `FA_WASPADA`, `FA_SIAGA`, `FA_BAHAYA`), `FaDebouncer`,
@@ -224,10 +215,5 @@ Satu tingkat peringatan saja: normal atau bahaya.
   `R"slx(...)"` (`PROGMEM`), tanpa CDN.
 - `secrets.example.h`: templat define kredensial dan opsi kompilasi; semua
   define sengaja dikomentari.
-- `public_key.example.h`: templat kunci PUBLIK untuk OTA bertanda tangan;
-  salin ke `public_key.h` (di-gitignore; hanya kunci publik; kunci produksi
-  tidak dibuat/disimpan repo ini; kunci privat aman di luar repo);
-  `PUBLIC_KEY` + `PUBLIC_KEY_LEN` (DER SPKI RSA); aktif bila
-  `FLOODALERT_OTA_SIGNED` + `-DUPDATE_SIGN` + `public_key.h`.
 - `platformio.ini`: empat env build serta `lib_deps` dan `build_flags`.
 - `sketch.yaml`: profil `arduino-cli` untuk build reprodusibel.

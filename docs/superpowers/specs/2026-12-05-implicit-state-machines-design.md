@@ -29,10 +29,10 @@ baru — yang ada hanya `faLcdStateKey` (LCD) dan `faModeKeyFor` (mode) yang
 memang sudah ada sebelumnya. Transisi masih berada di tempat semula: sensor
 fault dan tahan alarm inline di `sampleSensor()` pada `FLOODALERT.ino`,
 `NetState` dan `BootPhase` tetap enum di `.ino`, `persistState()` dan
-`FaAuthSlot` tetap di `.ino`. Seluruh task pada plan pendamping masih belum
-dicentang dan belum dieksekusi di bawah desain ini; perubahan working tree
-lain (termasuk OTA signed `FLOODALERT_OTA_SIGNED`/`setSignature`) berada di
-luar cakupan desain ini, tidak mengubah non-goals di bawah, dan bukan bukti
+`authFailures`/`authBlockedUntilMs` tetap di `.ino`. Seluruh task pada plan
+pendamping masih belum dicentang dan belum dieksekusi di bawah desain ini;
+perubahan working tree utama lain di luar branch ini berada di luar
+cakupan desain ini, tidak mengubah non-goals di bawah, dan bukan bukti
 fase desain selesai. Sinkronisasi tabel transisi ke `codemap.md` (Task 9–10
 plan) juga belum dikerjakan.
 
@@ -111,7 +111,7 @@ digabung ke main.
 | 7 | Boot | `BootPhase`, `setupDone` | wifi -> i2c -> ready | beri nama state dan key |
 | 8 | Jaringan | `NetState` | connecting -> STA / AP | ekstrak transisi murni |
 | 9 | Persistensi NVS | `persistState`, `SAVE_MS` | bersih -> kotor -> simpan | ekstrak transisi murni |
-| 10 | Backoff auth | slot `{ip,failures,blockedUntilMs}` | terbuka -> tertahan -> terbuka | ekstrak transisi murni |
+| 10 | Backoff auth | global `authFailures`/`authBlockedUntilMs` | terbuka -> tertahan -> terbuka | ekstrak transisi murni |
 | 11 | Gate aksi | `lastActionMs`, `ACTION_GATE_MS` | izin / tunggu | pertahankan gate; bukan FSM |
 | 12 | Sesi OTA | `begin()`/`handle()` tanpa callback terdaftar | idle -> listen -> update -> reboot | B-lite: `onStart`/`onEnd`/`onError` flag-only; beri state dan key |
 | 13 | MQTT | `mqttEnabled`, backoff | off -> backoff -> connect -> connected | ekstrak transisi murni |
@@ -174,7 +174,8 @@ Provisioning sandi AP adalah langkah satu kali, bukan mesin berulang.
   `onProgress` — menjadi input event sekali-pakai di samping `otaEnabled`
   dan konfigurasi; keadaan OTA hanya `disabled`/`idle`/`in_progress`/
   `error` (error terkunci sampai event start berikutnya; persen tidak
-  dimodelkan). Jalur signed OTA (`setSignature`) tidak diubah. MQTT tetap
+  dimodelkan). Tidak ada jalur signed OTA pada basis branch ini; bila ada
+  di working tree lain, jalur itu tidak diubah. MQTT tetap
   polling seperti sekarang. Output percobaan koneksi. Tidak menambah
   entitas.
 
