@@ -84,6 +84,15 @@ static bool faMqttConnect() {
   return true;
 }
 
+static void faMqttLogState() {
+  static FaMqttState prevFaMqttState = FA_MQTT_OFF;
+  if (faMqttState != prevFaMqttState) {
+    Serial.print("STATE mqtt=");
+    Serial.println(faMqttStateKey(faMqttState));
+    prevFaMqttState = faMqttState;
+  }
+}
+
 // Dipanggil dari loop() setelah server.handleClient(), jadi HTTP tidak menunggu.
 static void mqttLoop() {
   if (!faMqttConfigured(FA_MQTT_BROKER) || !faMqttNode[0] ||
@@ -94,6 +103,7 @@ static void mqttLoop() {
     faMqttState = faNextMqttState(
         faMqttState, true, true, false,
         faMqttShouldAttempt(now, faMqttLastAttemptMs, faMqttBackoffMs));
+    faMqttLogState();
     if (faMqttState != FA_MQTT_CONNECT) return;
     faMqttLastAttemptMs = now;
     if (faMqttConnect()) {
@@ -105,9 +115,11 @@ static void mqttLoop() {
     }
     faMqttState = faNextMqttState(faMqttState, true, true,
                                   faMqttClient.connected(), false);
+    faMqttLogState();
     return;
   }
   faMqttState = faNextMqttState(faMqttState, true, true, true, false);
+  faMqttLogState();
   if (now - faMqttLastPublishMs >= FA_MQTT_PUBLISH_MS) {
     faMqttLastPublishMs = now;
     static char payload[1400];

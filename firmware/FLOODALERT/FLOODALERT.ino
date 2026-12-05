@@ -108,8 +108,12 @@ static float volts = 0.0f;
 // Mulai dalam keadaan curiga: sebelum sampel pertama tiba, jangan tampilkan
 // "AMAN" sebagai keadaan terverifikasi.
 static bool sensorFault = true;
+static FaSensorState sensorStateMachine = FA_SENSOR_FAULT;
+static FaSensorState prevSensorStateMachine = FA_SENSOR_FAULT;
 static bool wet = false;
 static bool alarmOn = false;
+static FaAlarmStateData alarmStateMachine = {FA_ALARM_IDLE, 0UL};
+static FaAlarmState prevAlarmStateMachine = FA_ALARM_IDLE;
 static bool redOn = false;
 static bool greenOn = false;
 static bool buzzerOn = false;
@@ -217,9 +221,15 @@ static void otaSetup() {
 
 static void otaHandle() {
 #if defined(FLOODALERT_OTA_PASS)
+  static FaOtaState prevOtaState = FA_OTA_DISABLED;
   if (otaEnabled) ArduinoOTA.handle();
   otaState = faNextOtaState(otaState, otaEnabled, otaStartEvent, otaEndEvent,
                             otaErrorEvent);
+  if (otaState != prevOtaState) {
+    Serial.print("STATE ota=");
+    Serial.println(faOtaStateKey(otaState));
+    prevOtaState = otaState;
+  }
   otaStartEvent = false;
   otaEndEvent = false;
   otaErrorEvent = false;
@@ -236,8 +246,16 @@ static void sendHeaders() {
 }
 
 static bool authAllowedNow() {
-  return faNextAuthState(authBlockedUntilMs ? FA_AUTH_BLOCKED : FA_AUTH_OPEN,
-                         false, millis(), authBlockedUntilMs) == FA_AUTH_OPEN;
+  static FaAuthState prevAuthState = FA_AUTH_OPEN;
+  const FaAuthState nextAuth =
+      faNextAuthState(authBlockedUntilMs ? FA_AUTH_BLOCKED : FA_AUTH_OPEN,
+                      false, millis(), authBlockedUntilMs);
+  if (nextAuth != prevAuthState) {
+    Serial.print("STATE auth=");
+    Serial.println(faAuthStateKey(nextAuth));
+    prevAuthState = nextAuth;
+  }
+  return nextAuth == FA_AUTH_OPEN;
 }
 
 static void authNoteFailure() {
@@ -565,17 +583,26 @@ static void sampleSensor() {
   volts = faAdcToVoltsCalibrated(raw, FA_ADC_MIN_MV, FA_ADC_MAX_MV);
 
   const unsigned long now = millis();
-  sensorFault = faNextSensorState(sensorFault ? FA_SENSOR_FAULT : FA_SENSOR_VALID, raw) == FA_SENSOR_FAULT;
+  sensorStateMachine = faNextSensorState(sensorStateMachine, raw);
+  sensorFault = sensorStateMachine == FA_SENSOR_FAULT;
   // Keputusan bahaya tetap dihitung dari ambang, termasuk saat bacaan berada di
   // tepi rentang: air tinggi yang jenuh boleh menyalakan buzzer. Yang ditekan
   // hanya indikasi AMAN saat gangguan, bukan keluaran peringatan.
   const bool nextWet = faWetDecision(raw, sensorOn, sensorOff, wet);
   wet = nextWet;
-  const FaAlarmStateData nextAlarm =
-      faNextAlarm({alarmOn ? FA_ALARM_ACTIVE : FA_ALARM_IDLE, lastWetMs},
-                  wet, mode, (unsigned long)delayS, now);
-  alarmOn = nextAlarm.state != FA_ALARM_IDLE;
-  lastWetMs = nextAlarm.lastWetMs;
+  alarmStateMachine =
+      faNextAlarm(alarmStateMachine, wet, mode, (unsigned long)delayS, now);
+  alarmOn = alarmStateMachine.state != FA_ALARM_IDLE;
+  lastWetMs = alarmStateMachine.lastWetMs;
+  if (sensorStateMachine != prevSensorStateMachine ||
+      alarmStateMachine.state != prevAlarmStateMachine) {
+    Serial.print("STATE sensor=");
+    Serial.print(faSensorStateKey(sensorStateMachine));
+    Serial.print(" alarm=");
+    Serial.println(faAlarmStateKey(alarmStateMachine.state));
+    prevSensorStateMachine = sensorStateMachine;
+    prevAlarmStateMachine = alarmStateMachine.state;
+  }
   const FaOutputs out = faOutputPolicy(wet, alarmOn, mode, sensorFault);
   redOn = out.red;
   greenOn = out.green;
@@ -633,6 +660,15 @@ static void refreshLcd() {
   const unsigned long elapsed = faLcdElapsedMs();
   const unsigned long spinMs = millis() - lcdBootMs;
   lcdState = faLcdChooseState(alarmOn, sensorFault, faSampleWindowReady(&adcWindow), setupDone, elapsed);
+  {
+    static int prevLcdKey = -1;
+    const int lcdKeyNow = (int)lcdState;
+    if (lcdKeyNow != prevLcdKey) {
+      Serial.print("STATE lcd=");
+      Serial.println(faLcdStateKey(lcdState));
+      prevLcdKey = lcdKeyNow;
+    }
+  }
 
   switch (lcdState) {
     case FA_LCD_SPLASH:  // SCREEN 1 - POWER ON
@@ -855,8 +891,12 @@ void loop() {
     if (nextNet == FA_NET_STA) {
       netState = NET_STA;
       registerMdns();
-      Serial.print("IP: "); Serial.println(WiFi.localIP());
+      Serial.print("STATE net=");
+      Serial.print(faNetStateKey(nextNet));
+      Serial.print(" IP: "); Serial.println(WiFi.localIP());
     } else if (nextNet == FA_NET_AP) {
+      Serial.print("STATE net=");
+      Serial.println(faNetStateKey(nextNet));
       startAccessPoint();
     }
   }
@@ -888,11 +928,16 @@ void loop() {
     refreshLcd();
   }
   if (now - lastSaveMs >= SAVE_MS) {
+    const FaPersistState prevPersistState = persistMachine.state;
     persistMachine = faNextPersist(persistMachine, sensorOn != persistedOn,
                                    sensorOff != persistedOff,
                                    delayS != persistedDelay,
                                    mode != persistedMode, now, SAVE_MS);
     lastSaveMs = now;
+    if (persistMachine.state != prevPersistState) {
+      Serial.print("STATE persist=");
+      Serial.println(faPersistStateKey(persistMachine.state));
+    }
     if (persistMachine.state == FA_PERSIST_SAVING) {
       persistState();
     }

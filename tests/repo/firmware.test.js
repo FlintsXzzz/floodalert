@@ -120,6 +120,16 @@ test('gangguan sensor tidak mematikan peringatan bahaya', () => {
   }
 });
 
+test('kunci state mesin terhubung ke log Serial', () => {
+  const mqtt = read('firmware/FLOODALERT/mqtt.h');
+  for (const key of ['faSensorStateKey', 'faAlarmStateKey', 'faNetStateKey',
+    'faPersistStateKey', 'faAuthStateKey', 'faOtaStateKey', 'faLcdStateKey']) {
+    assert.match(ino, new RegExp(key + '\\('), `${key} harus dipakai di .ino`);
+  }
+  assert.match(mqtt, /faMqttStateKey\(/, 'faMqttStateKey harus dipakai di mqtt.h');
+  assert.match(ino, /Serial\.print\("STATE /, 'transisi state harus tercatat ke Serial');
+});
+
 test('mqttEnabled memakai faMqttConfigured', () => {
   assert.match(ino, /mqttEnabled = faMqttConfigured\(FLOODALERT_BROKER\);/);
 });
