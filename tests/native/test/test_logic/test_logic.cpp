@@ -102,6 +102,78 @@ void test_fa_next_alarm(void) {
   TEST_ASSERT_EQUAL_STRING("hold", faAlarmStateKey(FA_ALARM_HOLD));
 }
 
+// --- komposisi sampleSensor: rail x status alarm x mode -----------------------
+struct FaCompositeResult {
+  bool fault;
+  bool wet;
+  FaAlarmStateData alarm;
+  FaOutputs out;
+};
+
+static FaCompositeResult faCompositeStep(int raw, bool wasFault, bool wasWet,
+                                         FaAlarmStateData alarm, int mode,
+                                         unsigned long delayS,
+                                         unsigned long nowMs) {
+  FaCompositeResult r;
+  r.fault = faNextSensorState(wasFault ? FA_SENSOR_FAULT : FA_SENSOR_VALID, raw) ==
+            FA_SENSOR_FAULT;
+  r.wet = faWetDecision(raw, 2500, 2100, wasWet);
+  r.alarm = faNextAlarm(alarm, r.wet, mode, delayS, nowMs);
+  const bool alarmOn = r.alarm.state != FA_ALARM_IDLE;
+  r.out = faOutputPolicy(r.wet, alarmOn, mode, r.fault);
+  return r;
+}
+
+void test_fa_sensor_alarm_composite(void) {
+  const FaAlarmStateData idle = {FA_ALARM_IDLE, 0UL};
+  const FaAlarmStateData held = {FA_ALARM_HOLD, 1000UL};
+
+  // Rail bawah (0), idle: fault terlihat, tidak ada alarm palsu, hijau mati.
+  FaCompositeResult r = faCompositeStep(0, false, false, idle, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_TRUE(r.fault);
+  TEST_ASSERT_FALSE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, r.alarm.state);
+  TEST_ASSERT_FALSE(r.out.red);
+  TEST_ASSERT_FALSE(r.out.green);
+  TEST_ASSERT_FALSE(r.out.buzzer);
+
+  // Rail bawah (0) saat alarm tertahan: fault tidak menghapus alarm tertahan.
+  r = faCompositeStep(0, false, true, held, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_TRUE(r.fault);
+  TEST_ASSERT_FALSE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_HOLD, r.alarm.state);
+  TEST_ASSERT_TRUE(r.out.red);
+  TEST_ASSERT_FALSE(r.out.green);
+  TEST_ASSERT_TRUE(r.out.buzzer);
+
+  // Rail atas jenuh (4095), idle: tetap bahaya lewat wet, hijau ditekan fault.
+  r = faCompositeStep(4095, false, false, idle, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_TRUE(r.fault);
+  TEST_ASSERT_TRUE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, r.alarm.state);
+  TEST_ASSERT_TRUE(r.out.red);
+  TEST_ASSERT_FALSE(r.out.green);
+  TEST_ASSERT_TRUE(r.out.buzzer);
+
+  // Rail atas + SILENT: merah tetap, buzzer mati oleh mode (bukan oleh fault).
+  r = faCompositeStep(4095, true, true, held, FA_MODE_SILENT, 10UL, 5000UL);
+  TEST_ASSERT_TRUE(r.fault);
+  TEST_ASSERT_TRUE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, r.alarm.state);
+  TEST_ASSERT_TRUE(r.out.red);
+  TEST_ASSERT_FALSE(r.out.green);
+  TEST_ASSERT_FALSE(r.out.buzzer);
+
+  // Kontrol valid: bacaan tengah, kering, idle -> hijau menyala.
+  r = faCompositeStep(100, false, false, idle, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_FALSE(r.fault);
+  TEST_ASSERT_FALSE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, r.alarm.state);
+  TEST_ASSERT_FALSE(r.out.red);
+  TEST_ASSERT_TRUE(r.out.green);
+  TEST_ASSERT_FALSE(r.out.buzzer);
+}
+
 // --- transisi jaringan murni -------------------------------------------------
 void test_fa_next_net_state(void) {
   TEST_ASSERT_EQUAL_INT(FA_NET_STA, faNextNetState(FA_NET_CONNECTING, true, false));
@@ -681,6 +753,7 @@ int main() {
   RUN_TEST(test_fa_sensor_valid);
   RUN_TEST(test_fa_next_sensor_state);
   RUN_TEST(test_fa_next_alarm);
+  RUN_TEST(test_fa_sensor_alarm_composite);
   RUN_TEST(test_fa_next_net_state);
   RUN_TEST(test_fa_next_persist);
   RUN_TEST(test_fa_next_auth_state);

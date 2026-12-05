@@ -110,6 +110,14 @@ test('gangguan sensor tidak mematikan peringatan bahaya', () => {
   assert.doesNotMatch(body, /if\s*\(\s*sensorFault\s*\)/,
     'keputusan alarm harus dihitung dari ambang, bukan dari status fault');
   assert.match(body, /faOutputPolicy\(/);
+  const order = ['faNextSensorState', 'faWetDecision', 'faNextAlarm',
+    'faOutputPolicy(', 'digitalWrite(PIN_LED_RED'];
+  let prev = -1;
+  for (const needle of order) {
+    const atNeedle = body.indexOf(needle);
+    assert.ok(atNeedle > prev, `urutan sampleSensor() salah pada ${needle}`);
+    prev = atNeedle;
+  }
 });
 
 test('mqttEnabled memakai faMqttConfigured', () => {
