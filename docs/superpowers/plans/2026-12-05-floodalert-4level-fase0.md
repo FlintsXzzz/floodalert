@@ -1,8 +1,9 @@
 # Fase 0 — Peta migrasi 4-level FLOODALERT (rencana, menunggu persetujuan)
 
-Status: Fase 0 selesai (read-only). **Tidak ada kode firmware yang diubah pada sesi ini.**
-Fase 1 tidak dimulai sebelum persetujuan eksplisit pemilik (lihat "Keputusan yang
-menunggu" di bawah). Sumber: master prompt `opencode-prompt-floodalert.md` (5 Des),
+Status: Fase 0 selesai; Fase 1–3 **disetujui pemilik (5 Des 2026, buzzer = hardware
+papan, ESP32 tidak men-drive GPIO25) dan sudah diimplementasikan** — lihat
+[ADR-0002](../../adr/ADR-0002-mode-4level-di-balik-flag.md). Sisa yang menunggu
+hanya pengukuran hardware (`docs/calibration.md` §7). Sumber: master prompt `opencode-prompt-floodalert.md` (5 Des),
 pemetaan `FLOODALERT.ino`/`logic.h`/`logic4.h`/`web_ui.h`/`mqtt.h`, tes native+repo,
 dan lampiran dashboard/3D Rev B.
 

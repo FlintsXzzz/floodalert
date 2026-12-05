@@ -10,12 +10,17 @@ const ino = read('firmware/FLOODALERT/FLOODALERT.ino');
 const webui = read('firmware/FLOODALERT/web_ui.h');
 
 // Kontrak /api/status: 20 kunci dasar (22 kunci lama dikurangi p_mw dan e_wh;
-// sensor_fault dipertahankan sebagai penanda fault sensor).
+// sensor_fault dipertahankan sebagai penanda fault sensor) + 15 kunci Fase 2
+// mode 4-level. "mode" muncul dua kali secara sah (top-level dan wifi.mode),
+// jadi dihitung sekali di EXPECTED_KEYS.
 const EXPECTED_KEYS = [
   'sensor_raw', 'sensor_v', 'wet', 'alarm', 'sensor_fault', 'led', 'buzzer',
   'sensor_on', 'sensor_off', 'lcd', 'lcd_addr', 'uptime_s',
   'mode', 'delay_s', 'boot_phase', 'i2c_devices',
   'wifi_state', 'ota_enabled', 'mqtt_enabled', 'hist_len',
+  'device_id', 'online', 'water_level', 'sensors',
+  'level_1', 'level_2', 'level_3', 'level_4',
+  'status', 'timestamp', 'wifi', 'ssid', 'rssi', 'firmware', 'ip',
 ];
 
 // Dua alias MQTT untuk entitas discovery; hanya dipakai saat mqttExtras true.
@@ -39,8 +44,8 @@ test('peta pin ESP32 sesuai kontrak', () => {
   }
 });
 
-test('/api/status memancarkan tepat 20 kunci', () => {
-  assert.equal(EXPECTED_KEYS.length, 20);
+test('/api/status memancarkan 35 kunci unik (termasuk kunci 4-level)', () => {
+  assert.equal(EXPECTED_KEYS.length, 35);
   assert.deepEqual(statusKeys(ino), [...EXPECTED_KEYS].sort());
 });
 
@@ -150,13 +155,15 @@ test('export CSV di-stream tanpa buffer statis', () => {
   assert.ok(!exp.includes('static char body[4096]'));
 });
 
-test('payload MQTT tidak mengandung kunci ganda', () => {
+test('payload MQTT hanya menggandakan kunci mode (wifi.mode)', () => {
   const at = ino.indexOf('static bool buildStatusJson(');
   assert.ok(at >= 0, 'buildStatusJson() tidak ditemukan');
   const end = ino.indexOf('static void handleStatus(', at);
   const body = ino.slice(at, end);
   const keys = [...body.matchAll(/\\"([a-z0-9_]+)\\":/g)].map((m) => m[1]);
-  assert.equal(keys.length, new Set(keys).size, 'kunci JSON MQTT tidak boleh duplikat');
+  const duplicates = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
+  // "mode" memang muncul dua kali: kunci top-level dan kunci di dalam objek wifi.
+  assert.deepEqual(duplicates, ['mode'], 'kunci JSON MQTT tidak boleh duplikat selain wifi.mode');
   for (const alias of MQTT_ALIASES) {
     assert.ok(keys.includes(alias), `alias MQTT ${alias} harus ada`);
   }

@@ -103,8 +103,9 @@ test('format status JSON seimbang tanpa kurung ganda (F-04)', () => {
   const joined = literals.join('');
   assert.ok(!joined.includes('}}'), 'tidak boleh ada kurung tutup ganda');
   assert.ok(!joined.includes('{{'), 'tidak boleh ada kurung buka ganda');
-  assert.equal((joined.match(/\{/g) || []).length, 1, 'tepat satu kurung buka');
-  assert.equal((joined.match(/\}/g) || []).length, 1, 'tepat satu kurung tutup');
+  // Tiga objek bersarang: status utama, "sensors" dan "wifi" (mode 4-level).
+  assert.equal((joined.match(/\{/g) || []).length, 3, 'tepat tiga kurung buka');
+  assert.equal((joined.match(/\}/g) || []).length, 3, 'tepat tiga kurung tutup');
   const alias = body.match(/snprintf\(aliasTail[\s\S]*?\);/)[0];
   assert.ok(!alias.includes('}'), 'alias tail tidak boleh menambah kurung');
   assert.match(body, /,\\"led_red\\":%s,\\"led_green\\":%s/);

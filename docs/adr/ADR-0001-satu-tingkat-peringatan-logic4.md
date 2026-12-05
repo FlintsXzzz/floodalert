@@ -1,5 +1,10 @@
 # ADR-0001 — Satu tingkat peringatan; `logic4.h` dorman
 
+> **Diperbarui sebagian oleh [ADR-0002](ADR-0002-mode-4level-di-balik-flag.md) (2026-12-05):**
+> pemilik menyetujui migrasi 4-level di balik flag `FLOODALERT_MODE_4LEVEL` dengan mode
+> 1-level tetap default. Keputusan di bawah tetap berlaku untuk mode default; teks
+> historisnya tidak ditulis ulang.
+
 ## Konteks
 
 Proposal FLOODALERT dan `AGENTS.md` mengunci **satu** tingkat peringatan saja: normal atau bahaya. `docs/lcd-ascii-ui.md` melarang menambah level peringatan. `/api/status` sudah pada kontrak 20 kunci dan satu field `alarm`.

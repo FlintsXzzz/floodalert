@@ -17,7 +17,9 @@ dari pembacaan nyata atau dari status inisialisasi yang sebenarnya terjadi.
 - Prioritas tampilan: **alarm air > sensor rusak > monitor normal > layar info >
   splash/boot dekoratif**.
 - Hanya satu level peringatan: `STATUS: AMAN`, `AIR TINGGI!`, atau `SENSOR?`.
-  Tidak ada level `WARNING`/`DANGER` tambahan.
+  Tidak ada level `WARNING`/`DANGER` tambahan. Mode 4-level (ADR-0002) memakai
+  label level pada layar monitor/alarm/fault yang sama tanpa mengubah state
+  machine `FaLcdState` maupun prioritasnya.
 - Tidak ada `delay()` di `loop()`. Seluruh animasi memakai `millis()` dan aman
   terhadap rollover.
 - Alarm dapat mendahului animasi kapan saja; tidak perlu menunggu splash selesai.

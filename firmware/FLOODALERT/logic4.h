@@ -94,6 +94,89 @@ static inline int faHighestActiveLevel(const bool active[4]) {
   return FA_NORMAL;
 }
 
+// Elektroda basah tertinggi: 0 bila tidak ada (atau array null), sebaliknya
+// indeks elektroda aktif + 1 (1..4). active[0]=L1 (terendah) ... active[3]=L4.
+static inline int faHighestWetElectrode(const bool active[4]) {
+  if (active == nullptr) return 0;
+  for (int i = FA_LEVEL_COUNT - 1; i >= 0; --i) {
+    if (active[i]) return i + 1;
+  }
+  return 0;
+}
+
+// Tingkat status dari jumlah elektroda basah: L1 -> WASPADA, L2 -> SIAGA,
+// L3/L4 -> BAHAYA. Nilai di-clamp ke 0..3; array null -> NORMAL.
+static inline int faStatusLevel(const bool active[4]) {
+  int level = faHighestWetElectrode(active);
+  if (level < FA_NORMAL) level = FA_NORMAL;
+  if (level > FA_BAHAYA) level = FA_BAHAYA;
+  return level;
+}
+
+// Celah level: benar bila ada elektroda kering di bawah elektroda basah
+// (basah di atas kering) -- pembacaan tidak konsisten. Array null -> salah.
+static inline bool faLevelFault(const bool active[4]) {
+  if (active == nullptr) return false;
+  bool sawDry = false;
+  for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
+    if (!active[i]) {
+      sawDry = true;
+    } else if (sawDry) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Nama tampilan tingkat (huruf besar); nilai tidak dikenal -> "NORMAL".
+static inline const char *faLevelName(int level) {
+  switch (level) {
+    case FA_NORMAL: return "NORMAL";
+    case FA_WASPADA: return "WASPADA";
+    case FA_SIAGA: return "SIAGA";
+    case FA_BAHAYA: return "BAHAYA";
+  }
+  return "NORMAL";
+}
+
+// Tingkat air untuk dashboard: 0 bila semua kering, sebaliknya indeks
+// elektroda basah tertinggi + 1 (1..4). Array null -> 0.
+static inline int faWaterLevelFromActive(const bool active[4]) {
+  return faHighestWetElectrode(active);
+}
+
+// Label tampilan untuk water_level 0..4; nilai di luar rentang -> "NORMAL".
+// Level 3 = SIAGA TINGGI, level 4 = BAHAYA.
+static inline const char *faWaterLevelLabel(int level) {
+  switch (level) {
+    case 0: return "NORMAL";
+    case 1: return "WASPADA";
+    case 2: return "SIAGA";
+    case 3: return "SIAGA TINGGI";
+    case 4: return "BAHAYA";
+  }
+  return "NORMAL";
+}
+
+// Bar empat segmen "[##--]" dengan ukuran penyangga eksplisit. Level di-clamp
+// ke 0..4; penyangga < 7 byte diisi string kosong, null/ukuran 0 tanpa tulis.
+static inline void faLevelBar(char *out, size_t outSize, int waterLevel) {
+  if (out == nullptr || outSize == 0) return;
+  if (outSize < 7) {
+    out[0] = '\0';
+    return;
+  }
+  int n = waterLevel;
+  if (n < 0) n = 0;
+  if (n > 4) n = 4;
+  out[0] = '[';
+  for (int i = 0; i < 4; ++i) {
+    out[1 + i] = (i < n) ? '#' : '-';
+  }
+  out[5] = ']';
+  out[6] = '\0';
+}
+
 // Histeresis tingkat: naik butuh `upNeed` poll stabil, turun butuh `downNeed` poll
 // stabil. Tidak ada transisi yang dikonfirmasi sebelum jumlah sampel terpenuhi.
 struct FaLevelHysteresis {

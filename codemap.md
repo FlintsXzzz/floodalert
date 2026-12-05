@@ -4,8 +4,9 @@
 **FLOODALERT** — proposal Ujian Praktik Fisika Kelompok 2 (SMAN Cahaya Madani
 Banten Boarding School, 2026/2027) + alat peraga peringatan ketinggian air:
 sensor konduktivitas di GPIO34, ESP32 DevKit, LCD 2004 (20x4) I2C, LED
-merah/hijau, buzzer. Satu tingkat peringatan saja: normal atau bahaya; tidak ada
-level WARNING/DANGER tambahan. Semua tegangan/arus/daya/ambang berasal dari
+merah/hijau, buzzer. Mode default satu tingkat peringatan saja: normal atau bahaya; tidak ada
+level WARNING/DANGER tambahan. Mode 4-level opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002)
+menambah label level dari empat elektroda digital GPIO32–35. Semua tegangan/arus/daya/ambang berasal dari
 pengukuran nyata (`docs/calibration.md`).
 
 Repo **sudah pada keselarasan penuh 0.2.0** — proposal, firmware, tes, CI,
@@ -23,14 +24,14 @@ selesai), `AGENTS.md` (instruksi agen + batasan desain yang mengikat).
 - **Firmware:** lapisan glue perangkat keras `FLOODALERT.ino` memanggil logika
   murni tanpa Arduino `logic.h`; mesin status LCD murni `FaLcdState`; histeresis
   satu-tingkat `faWetDecision`; kebijakan output `faOutputPolicy`; `logic4.h`
-  terpisah tidak di-include firmware; MQTT `mqtt.h` di-guard; HTML `web_ui.h`.
+  di-include firmware hanya pada build `FLOODALERT_MODE_4LEVEL`; MQTT `mqtt.h` di-guard; HTML `web_ui.h`.
 - **Verifikasi = enam perintah** di `docs/QUALITY-BAR.md` (tidak mengarang
   perintah lain); env PlatformIO **sequential**; compile lolos bukan bukti
   fisik — hardware gate hanya dengan bukti pengukuran nyata; fast loop
   `node --test tests/repo/*.test.js`.
 - **Aturan kontrak yang sering terlewat:** `tests/repo/firmware.test.js` mengunci
   peta pin, kunci NVS `sensor_on`/`sensor_off`/`delay_s`/`mode`, `/api/status`
-  tepat 20 kunci incl `sensor_fault`, `loop()` tanpa `delay()`,
+  tepat 20 kunci mode default (35 gabungan tekstual incl mode 4-level) incl `sensor_fault`, `loop()` tanpa `delay()`,
   `ACTION_GATE_MS = 300UL`, literal `R"slx(...)"` `INDEX_HTML` (literal pertama,
   batas 8192 B) + `CHART_HTML` (batas 4096 B); `/api/config` + `/api/override`
   hanya POST + `faOriginAllowed`; `mqtt.h` utuh di `#if defined(FLOODALERT_ENABLE_MQTT)`;

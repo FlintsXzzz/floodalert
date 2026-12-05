@@ -66,7 +66,7 @@ tetap PENDING.
   enrolmen. `/api/status`, `/api/config` (baca, `delay_s`, `sensor_on`,
   `sensor_off`, `mode`; memerlukan auth), `/api/history`, `/api/export`, `/chart`,
   dan `/` (GET) adalah endpoint baca. `/api/status` **publik** (tidak digate
-  auth; 20 kunci + `sensor_fault`). `/api/config` baca **memerlukan token**.
+  auth; 20 kunci + `sensor_fault`; mode 4-level menambah 15 kunci dashboard). `/api/config` baca **memerlukan token**.
 - `/api/history`, `/api/export`, dan `/chart` **publik secara bawaan**; build
   dengan `FLOODALERT_AUTH_PUBLIC_READS` mewajibkan token dashboard untuk ketiga
   endpoint baca ini. `/` dan `/api/status` tidak berubah. `GET` **tidak
