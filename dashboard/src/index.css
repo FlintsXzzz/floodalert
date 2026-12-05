@@ -1,0 +1,197 @@
+@import 'tailwindcss';
+
+/*
+ * FLOODALERT tokens. Dark-first: dark values live on bare :root, the light
+ * theme applies when the OS asks for it (unless the page forces dark) or when
+ * data-theme="light" is set.
+ */
+:root {
+  color-scheme: dark;
+  --bg: #0a1020;
+  --bg-glow: #0f1d3a;
+  --surface: #0f1729;
+  --surface-2: #152038;
+  --surface-3: #1b2945;
+  --line: #22314f;
+  --line-strong: #31446b;
+  --text: #e8eef8;
+  --text-2: #a9b6cc;
+  --muted: #7d8ba5;
+  --accent: #22d3ee;
+  --accent-ink: #04212a;
+  --accent-soft: rgb(34 211 238 / 0.12);
+  --focus: #67e8f9;
+
+  /* Severity: green → amber → orange → red-orange → red */
+  --lv-0: #34d399;
+  --lv-1: #fbbf24;
+  --lv-2: #fb923c;
+  --lv-3: #f8603e;
+  --lv-4: #ef4444;
+  --ok: var(--lv-0);
+  --warn: var(--lv-1);
+  --bad: var(--lv-4);
+
+  --lcd-bg: #1f3a8a;
+  --lcd-ink: #e0ecff;
+  --lcd-dim: rgb(224 236 255 / 0.12);
+
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    color-scheme: light;
+    --bg: #eef2f8;
+    --bg-glow: #dde7f6;
+    --surface: #ffffff;
+    --surface-2: #f4f7fb;
+    --surface-3: #e9eef6;
+    --line: #d7dfeb;
+    --line-strong: #b9c6da;
+    --text: #0d1a30;
+    --text-2: #3a4a66;
+    --muted: #5b6b86;
+    --accent: #0e7490;
+    --accent-ink: #ffffff;
+    --accent-soft: rgb(14 116 144 / 0.1);
+    --focus: #0e7490;
+    --lv-0: #047857;
+    --lv-1: #a16207;
+    --lv-2: #c2410c;
+    --lv-3: #c2311a;
+    --lv-4: #b91c1c;
+    --lcd-bg: #1e40af;
+    --shadow: 0 1px 2px rgb(13 26 48 / 0.06), 0 8px 24px -16px rgb(13 26 48 / 0.25);
+  }
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #eef2f8;
+  --bg-glow: #dde7f6;
+  --surface: #ffffff;
+  --surface-2: #f4f7fb;
+  --surface-3: #e9eef6;
+  --line: #d7dfeb;
+  --line-strong: #b9c6da;
+  --text: #0d1a30;
+  --text-2: #3a4a66;
+  --muted: #5b6b86;
+  --accent: #0e7490;
+  --accent-ink: #ffffff;
+  --accent-soft: rgb(14 116 144 / 0.1);
+  --focus: #0e7490;
+  --lv-0: #047857;
+  --lv-1: #a16207;
+  --lv-2: #c2410c;
+  --lv-3: #c2311a;
+  --lv-4: #b91c1c;
+  --lcd-bg: #1e40af;
+  --shadow: 0 1px 2px rgb(13 26 48 / 0.06), 0 8px 24px -16px rgb(13 26 48 / 0.25);
+}
+
+@theme inline {
+  --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+}
+
+html {
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 600px at 85% -10%, var(--bg-glow), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-feature-settings: 'tnum' 1;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 8px;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.pulse-ring {
+  animation: pulse-ring 1.8s ease-out infinite;
+}
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+.fill-rise {
+  transition: height 700ms cubic-bezier(0.22, 1, 0.36, 1), background-color 300ms;
+}
+
+/* Diagonal hatch marks DEMO data without relying on colour. */
+.demo-hatch {
+  background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warn) 22%, transparent) 0 6px, transparent 6px 12px);
+}
+
+
+dialog::backdrop {
+  background: rgb(3 7 18 / 0.6);
+  backdrop-filter: blur(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

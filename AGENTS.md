@@ -62,7 +62,7 @@ node --test tests/repo/*.test.js
 
 - Tulis dalam bahasa Indonesia; pertahankan format heading dan tabel proposal.
 - Placeholder `[Isi]` dan `[TEMPAT LOGO RESMI SEKOLAH]` sengaja kosong dan dijaga tes — jangan diisi otomatis.
-- `hardware/enclosure/`: `*.stl` sengaja tidak disimpan; ukuran nyata diisi di `params.csv` lalu disalin ke `floodalert_case.scad`.
+- `hardware/enclosure/`: `*.stl` sengaja tidak disimpan; ukuran nyata diisi di `params.csv` lalu disalin ke `floodalert_case.scad`. Pengecualian teks: `hardware/enclosure/cadquery/` adalah sumber CadQuery Rev B suplemen (tanpa biner hasil export) — bukan pengganti jalur OpenSCAD di atas; lihat `cadquery/README-IMPORT.md`.
 - Pintu masuk kerja: `/build-floodalert`, yang mengikuti `AGENTS.md` lalu `docs/QUALITY-BAR.md`.
 
 ## Repository Map

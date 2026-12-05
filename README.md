@@ -12,7 +12,8 @@ FLOODALERT adalah alat peraga peringatan ketinggian air berbasis sensor kondukti
 | `firmware/FLOODALERT/` | Sketch ESP32, `logic.h`, empat env PlatformIO, `secrets.example.h` |
 | `tests/native/` | 40 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
 | `tests/repo/` | 93 tes Node untuk kontrak firmware, MQTT, LCD, kebersihan, dan proposal |
-| `hardware/enclosure/` | Kotak parametrik OpenSCAD + `params.csv` (STL tidak disimpan) |
+| `hardware/enclosure/` | Kotak parametrik OpenSCAD + `params.csv` (STL tidak disimpan); `cadquery/` = sumber CadQuery Rev B suplemen teks-saja |
+| `dashboard/` | Aplikasi web dashboard React/Vite terpisah (demo + mode live ke `/api/status` mode 4-level); lihat `dashboard/IMPORT-NOTES.md` |
 | `.github/workflows/ci.yml` | Guard proposal, compile, empat env PIO, dan kedua suite tes |
 | `docs/QUALITY-BAR.md` | Enam perintah verifikasi dan definisi selesai |
 | `docs/lcd-ascii-ui.md` | State machine layar LCD, bahasa desain ASCII, dan pengujian tampilan |
