@@ -381,7 +381,9 @@
 
   .lcd-panel {
     grid-area: lcd;
-    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
     padding: 18px 16px;
     min-width: 0;
   }
@@ -576,7 +578,8 @@
 
   /* ---------------------------------------------------------------- alerts */
   .alerts-card {
-    min-height: 320px;
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     background: var(--surface);
@@ -585,6 +588,7 @@
     box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
     animation: revealUp .7s ease both;
     animation-delay: .45s;
+    overflow: hidden;
   }
   #alertsList {
     list-style: none;
@@ -791,7 +795,7 @@
     .el-panel .el:nth-child(3) { order: 2; }
     .el-panel .el:nth-child(4) { order: 1; }
     .el-panel .el-label { min-width: 0; text-align: center; }
-    .alerts-card { min-height: 260px; }
+    .alerts-card { flex: none; min-height: 260px; }
     .demo-bar button { font-size: .72rem; padding: 5px 10px; }
     .chip--status { font-size: .95rem; padding: 5px 12px; }
     .el-label { min-width: 26px; font-size: .68rem; }
@@ -906,17 +910,16 @@
             <div class="lcd-line" id="lcd4">Sistem normal     </div>
             <div class="lcd-cursor" id="lcdCursor" style="left:17ch;top:3ch;"></div>
           </div>
+          <section class="alerts-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #1a2434;">
+              <h2 style="font-size:1.05rem;font-weight:800;letter-spacing:.03em;color:var(--text)">Peringatan Terbaru</h2>
+              <span id="alertCount" style="font-size:.68rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:2px 8px;border:1px solid var(--lvl);color:var(--lvl);border-radius:4px;box-shadow:0 0 10px var(--lvl-glow)">0</span>
+            </div>
+            <ul id="alertsList"></ul>
+            <p class="empty" id="alertsEmpty" hidden>Belum ada peringatan.</p>
+          </section>
         </section>
       </div>
-
-      <section class="alerts-card">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #1a2434;">
-          <h2 style="font-size:1.05rem;font-weight:800;letter-spacing:.03em;color:var(--text)">Peringatan Terbaru</h2>
-          <span id="alertCount" style="font-size:.68rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:2px 8px;border:1px solid var(--lvl);color:var(--lvl);border-radius:4px;box-shadow:0 0 10px var(--lvl-glow)">0</span>
-        </div>
-        <ul id="alertsList"></ul>
-        <p class="empty" id="alertsEmpty" hidden>Belum ada peringatan.</p>
-      </section>
 
       <div class="demo-bar">
         <span class="demo-label">Demo level:</span>
