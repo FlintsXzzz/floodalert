@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FLOODALERT — Pantau Ketinggian Air</title>
+<style>
+  /* ----------------------------------------------------------------
+     FLOODALERT — dashboard redesign (standalone prototype, file://)
+     Creative leap: "Resonant Column" — a water instrument tube where
+     the fill, caustic shine, sweeping sonar depth-line and bubbles all
+     react to the water level, paired with a physical instrument gauge
+     and an unmissable full-field BAHAYA alarm state.
+     ---------------------------------------------------------------- */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #07090e;
+    --surface: #0d131d;
+    --surface-2: #121926;
+    --border: #253244;
+    --text: #e8eef5;
+    --muted: #8fa3b6;
+    --dim: #4c5c6e;
+
+    --ok: #22c55e;
+    --ok-glow: rgba(34, 197, 94, .40);
+    --water: #38bdf8;
+    --water-deep: #0e7490;
+
+    --waspada: #fbbf24;
+    --siaga: #fb923c;
+    --st3: #f97316;
+    --bahaya: #ef4444;
+    --bahaya-glow: rgba(239, 68, 68, .50);
+
+    --lvl: var(--ok);
+    --lvl-glow: var(--ok-glow);
+    --w: var(--water);
+    --w-deep: var(--water-deep);
+
+    --font-ui: 'Fira Sans', 'Segoe UI Variable', 'Segoe UI', 'Ubuntu',
+               'Cantarell', 'Noto Sans', 'Liberation Sans', sans-serif;
+    --font-mono: 'Fira Code', 'Ubuntu Mono', 'Noto Sans Mono',
+                 'Liberation Mono', 'Courier New', monospace;
+
+    --radius: 14px;
+    --transition: .8s cubic-bezier(.22, .82, .28, 1);
+  }
+
+  /* per-level color tokens */
+  body.lv0 { --lvl: var(--ok); --lvl-glow: var(--ok-glow); --w: var(--water); --w-deep: var(--water-deep); }
+  body.lv1 { --lvl: var(--waspada); --lvl-glow: rgba(251, 191, 36, .45); --w: var(--waspada); --w-deep: #925a0a; }
+  body.lv2 { --lvl: var(--siaga); --lvl-glow: rgba(251, 146, 60, .45); --w: var(--siaga); --w-deep: #c2410c; }
+  body.lv3 { --lvl: var(--st3); --lvl-glow: rgba(249, 115, 22, .50); --w: var(--st3); --w-deep: #c2410c; }
+  body.lv4 { --lvl: var(--bahaya); --lvl-glow: var(--bahaya-glow); --w: var(--bahaya); --w-deep: #7f1d1d; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-weight: 400;
+    line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(600px 500px at 10% -10%, rgba(56, 189, 248, .07), transparent 55%),
+      radial-gradient(700px 600px at 110% 120%, rgba(239, 68, 68, .06), transparent 50%);
+    background-size: 200% 200%, 200% 200%;
+    animation: mesh 12s ease-in-out infinite;
+  }
+
+  body.alarm::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(circle at 50% 40%, rgba(239, 68, 68, .18), transparent 70%);
+    animation: alarmField 2.6s ease-in-out infinite;
+  }
+
+  /* ---------------------------------------------------------------- shell */
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0;
+  }
+
+  main { flex: 1; width: 100%; padding: 24px 28px 32px; }
+
+  /* ---------------------------------------------------------------- nav */
+  .nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 4px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(to bottom, rgba(13, 19, 29, .75), rgba(13, 19, 29, .45));
+    backdrop-filter: blur(6px);
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    flex-wrap: wrap;
+  }
+
+  .nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 150px;
+  }
+
+  .nav-mark {
+    width: 30px; height: 30px;
+    clip-path: polygon(50% 0%, 100% 70%, 50% 100%, 0% 70%);
+    background: var(--lvl);
+    box-shadow: 0 0 14px var(--lvl-glow);
+    animation: markGlow 3s ease-in-out infinite alternate;
+  }
+
+  .nav-text {
+    font-weight: 800;
+    font-size: 1.15rem;
+    letter-spacing: .04em;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .nav-badge {
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border: 1px solid var(--lvl);
+    color: var(--lvl);
+    border-radius: 4px;
+    box-shadow: 0 0 10px var(--lvl-glow);
+  }
+
+  .nav-menu {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .nav-link {
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-decoration: none;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    transition: .2s;
+  }
+
+  .nav-link:hover {
+    color: var(--text);
+    border-color: var(--border);
+    background: rgba(255, 255, 255, .04);
+  }
+
+  .nav-link:focus-visible {
+    outline: 2px solid var(--lvl);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, .25);
+  }
+
+  .nav-link.active {
+    color: var(--lvl);
+    border-color: var(--lvl);
+    background: rgba(255, 255, 255, .06);
+    box-shadow: 0 0 12px var(--lvl-glow);
+  }
+
+  .nav-link-state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 150px;
+    justify-content: flex-end;
+  }
+
+  .nav-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 0 0 var(--ok-glow);
+    animation: pulseDot 2.5s ease-in-out infinite;
+  }
+
+  .nav-status { font-weight: 700; font-size: .82rem; letter-spacing: .02em; }
+  .nav-meta { font-size: .72rem; color: var(--muted); }
+
+  /* ---------------------------------------------------------------- hero */
+  .hero {
+    position: relative;
+    padding: 26px 4px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+    animation: revealUp .9s ease both;
+    animation-delay: .15s;
+  }
+
+  .hero-alarm {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .pulse-ring {
+    position: absolute;
+    left: 50%; bottom: -20%;
+    width: 40%; height: 40%;
+    border: 2px solid var(--bahaya);
+    border-radius: 50%;
+    opacity: 0;
+    transform: translate(-50%, 0);
+  }
+  .pulse-ring:nth-child(1) { width: 55%; height: 55%; bottom: -28%; animation: ring 2.4s linear infinite; }
+  .pulse-ring:nth-child(2) { width: 70%; height: 70%; bottom: -36%; animation: ring 3.2s linear infinite; animation-delay: .9s; }
+
+  .badge-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: relative; z-index: 2;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 1.05rem;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    border: 1px solid;
+    color: #fff;
+    box-shadow: 0 0 14px currentColor;
+  }
+
+  .chip--status { background: var(--lvl); border-color: var(--lvl); text-shadow: 0 0 10px var(--lvl-glow); }
+  body.lv4 .chip--status { animation: blink 1.15s ease-in-out infinite; }
+
+  .tag {
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .04);
+  }
+
+  .instrument-wrap {
+    position: relative; z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .instrument {
+    width: clamp(220px, 30vw, 300px);
+    height: auto;
+    display: block;
+  }
+
+  .dial { fill: none; stroke: #1f3044; stroke-width: 11; stroke-linecap: round; }
+  .arc-lit { fill: none; stroke: var(--lvl); stroke-width: 11; stroke-linecap: round;
+    filter: drop-shadow(0 0 12px var(--lvl-glow)); }
+  .needle { stroke: var(--lvl); stroke-width: 5; stroke-linecap: round; }
+  .tick { stroke-width: 7; stroke-linecap: round; transition: stroke .3s; }
+  .tick.lit { stroke: var(--lvl); }
+  .tick-labels text { font: 700 11px var(--font-mono); fill: var(--muted); text-anchor: middle; }
+  .tick-labels text.lit { fill: var(--lvl); }
+
+  .seg-lab { font: 700 11px var(--font-mono); fill: var(--muted); text-anchor: middle; letter-spacing: .12em; }
+  .seg-den { font: 700 12px var(--font-mono); fill: var(--muted); }
+  .seg { fill: #162235; stroke: #33455c; stroke-width: 1.5; }
+  .seg.on { fill: var(--lvl); stroke: var(--lvl); filter: url(#needleGlow); }
+
+  .hero p {
+    position: relative; z-index: 2;
+    font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+    color: var(--muted);
+    max-width: 46ch;
+    margin-top: 6px;
+  }
+  body.lv4 .hero p { color: var(--bahaya); font-weight: 700; text-shadow: 0 0 12px var(--bahaya-glow); }
+
+  .hero-sub {
+    position: relative; z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: .8rem;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    margin-top: 10px;
+  }
+
+  .spark {
+    width: 150px; height: 26px;
+    display: block;
+  }
+  .spark path {
+    fill: none;
+    stroke: var(--lvl);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: .85;
+    filter: drop-shadow(0 0 6px var(--lvl-glow));
+  }
+
+  /* ---------------------------------------------------------------- asymmetric console stage */
+  .stage {
+    display: grid;
+    grid-template-areas: "electrodes tube lcd";
+    grid-template-columns: 140px auto 240px;
+    justify-content: center;
+    align-items: stretch;
+    gap: 20px;
+    width: 100%;
+    padding: 16px 0 6px;
+    animation: revealUp .9s ease both;
+    animation-delay: .3s;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+  }
+
+  .tube-panel {
+    grid-area: tube;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 22px 14px;
+    min-width: 0;
+  }
+
+  .el-panel {
+    grid-area: electrodes;
+    display: flex;
+    flex-direction: column;
+    padding: 18px 14px 14px 16px;
+    min-width: 0;
+  }
+
+  .lcd-panel {
+    grid-area: lcd;
+    align-self: start;
+    padding: 18px 16px;
+    min-width: 0;
+  }
+
+  /* ---------------------------------------------------------------- electrodes */
+  .electrodes {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: clamp(300px, 46vh, 580px);
+    width: 100%;
+    color: var(--dim);
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+  }
+
+  .el { display: flex; align-items: center; justify-content: flex-end; gap: 6px; width: 100%; }
+  .el-label { min-width: 30px; text-align: right; transition: color .3s; }
+  .el.wet .el-label { color: var(--lvl); text-shadow: 0 0 10px var(--lvl-glow); }
+  .el-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid var(--border);
+    background: #07090e;
+    transition: .3s;
+  }
+  .el.wet .el-dot {
+    background: var(--lvl);
+    border-color: var(--lvl);
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, .15), 0 0 16px var(--lvl-glow);
+  }
+
+  /* ---------------------------------------------------------------- tube */
+  .tube {
+    position: relative;
+    width: clamp(250px, 22vw, 380px);
+    height: clamp(300px, 46vh, 580px);
+    border: 1.5px solid var(--border);
+    border-radius: 20px;
+    background: #090e16;
+    overflow: hidden;
+    box-shadow: inset 0 0 24px rgba(0, 0, 0, .6);
+  }
+
+  .tube::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, rgba(255, 255, 255, .08), transparent 35%, transparent 65%, rgba(255, 255, 255, .04));
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .depth-mark {
+    position: absolute;
+    left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--border), transparent);
+    z-index: 2;
+  }
+  .depth-mark::after { content: none; }
+
+  .water-fill {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: var(--fill, 0%);
+    transition: height var(--transition);
+    background: linear-gradient(180deg, var(--w-deep), var(--w));
+    z-index: 3;
+  }
+  body.lv4 .water-fill {
+    background: linear-gradient(180deg, #5a1414, var(--bahaya));
+    filter: saturate(1.2);
+  }
+
+  .surface {
+    position: absolute;
+    left: 0; right: 0;
+    height: 16px;
+    bottom: var(--fill, 0%);
+    transition: bottom var(--transition);
+    background: linear-gradient(to bottom, rgba(255, 255, 255, .55), transparent 55%, transparent);
+    border-radius: 50% / 120px;
+    z-index: 5;
+    filter: blur(1px);
+    animation: swell 3.5s ease-in-out infinite;
+  }
+
+  .shine {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(130deg, transparent 48%, rgba(255, 255, 255, .16) 52%, transparent 56%);
+    background-size: 200% 120%;
+    animation: shimmer 2.2s linear infinite;
+    pointer-events: none;
+    z-index: 6;
+    mask-image: linear-gradient(to bottom, black 60%, transparent);
+  }
+
+  .sonar {
+    position: absolute;
+    left: 4px; right: 4px;
+    height: 2px;
+    bottom: 0;
+    background: linear-gradient(to right, transparent, var(--w), transparent);
+    border-radius: 2px;
+    opacity: 0;
+    z-index: 5;
+    animation: sonarSweep 3.6s linear infinite;
+    mix-blend-mode: screen;
+  }
+
+  .bubbles {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    height: var(--fill, 0%);
+    transition: height var(--transition);
+    pointer-events: none;
+    z-index: 4;
+    overflow: hidden;
+  }
+  .bubble {
+    position: absolute;
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .25);
+    left: 50%; bottom: -8px;
+    animation: bubbleRise 4s ease-in infinite;
+    animation-delay: var(--bd, 0);
+    opacity: 0;
+  }
+
+  .gauge-hint {
+    position: relative; z-index: 2;
+    margin-top: 12px;
+    width: 100%;
+    font-size: .78rem;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  /* ---------------------------------------------------------------- LCD */
+  .lcd-card-style { display: flex; flex-direction: column; }
+  .lcd-screen {
+    position: relative;
+    width: 20ch;
+    height: 9ch;
+    margin: 0 auto;
+    border: 4px solid #1c2430;
+    border-radius: 6px;
+    background: #0b0e14;
+    box-shadow:
+      inset 0 0 20px rgba(0,0,0,.7),
+      0 0 20px rgba(0,0,0,.5);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 2.15ch;
+    color: #84e68a;
+    overflow: hidden;
+    text-shadow: 0 0 10px rgba(132, 230, 138, .35);
+  }
+
+  .lcd-screen::after {
+    content: "";
+    position: absolute; inset: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(rgba(0,0,0,.35) 50%, transparent 51%),
+      linear-gradient(to bottom, rgba(255,255,255,.06), transparent);
+    background-size: 100% 4px, 100% 1px;
+    z-index: 2;
+  }
+
+  .lcd-line {
+    position: relative;
+    z-index: 1;
+    white-space: pre;
+    padding-left: 2px;
+    letter-spacing: .02em;
+  }
+
+  .lcd-cursor {
+    position: absolute;
+    z-index: 3;
+    width: 1ch; height: 1.1ch;
+    background: #d1d5db;
+    opacity: .9;
+    animation: blink 1.05s steps(1) infinite;
+  }
+
+  /* ---------------------------------------------------------------- alerts */
+  .alerts-card {
+    min-height: 320px;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+    animation: revealUp .7s ease both;
+    animation-delay: .45s;
+  }
+  #alertsList {
+    list-style: none;
+    overflow-y: auto;
+    flex: 1;
+    padding-right: 4px;
+    margin-right: -6px;
+  }
+  #alertsList::-webkit-scrollbar { width: 6px; }
+  #alertsList::-webkit-scrollbar-thumb { background: #2a3a4c; border-radius: 3px; }
+
+  .alert-item {
+    display: flex;
+    gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid #1a2434;
+    animation: revealUp .45s ease both;
+    font-size: .86rem;
+  }
+  .alert-item:first-child { animation-delay: .05s; }
+  .alert-time {
+    font-family: var(--font-mono);
+    font-size: .75rem;
+    color: var(--dim);
+    white-space: nowrap;
+    width: 44px;
+  }
+  .alert-text { color: var(--text); }
+  .alert-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    margin-top: 9px;
+    flex-shrink: 0;
+    box-shadow: 0 0 10px currentColor;
+  }
+
+  .empty {
+    color: var(--muted);
+    font-size: .86rem;
+    padding: 30px 0;
+    text-align: center;
+  }
+
+  /* ---------------------------------------------------------------- demo bar */
+  .demo-bar {
+    margin-top: 16px;
+    padding: 14px 4px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    animation: revealUp .7s ease both;
+    animation-delay: .5s;
+  }
+
+  .demo-label {
+    font-size: .75rem;
+    font-weight: 800;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .demo-bar button {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+    cursor: pointer;
+    transition: .25s;
+  }
+
+  .demo-bar button:hover {
+    border-color: var(--lvl);
+    color: var(--lvl);
+    box-shadow: 0 0 12px var(--lvl-glow);
+  }
+  .demo-bar button:focus-visible {
+    outline: 3px solid var(--lvl);
+    outline-offset: 2px;
+  }
+  .demo-bar button.active {
+    background: var(--lvl);
+    color: #07090e;
+    border-color: var(--lvl);
+    box-shadow: 0 0 16px var(--lvl-glow);
+  }
+
+  .auto {
+    margin-left: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .78rem;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .auto input { accent-color: var(--lvl); }
+
+  /* ---------------------------------------------------------------- footer */
+  .foot {
+    padding: 14px 4px;
+    border-top: 1px solid var(--border);
+    font-size: .7rem;
+    color: #5a6a7c;
+    text-align: center;
+    animation: revealUp .7s ease both;
+    animation-delay: .55s;
+  }
+
+  /* ---------------------------------------------------------------- utilities */
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); border: 0;
+  }
+
+  /* ---------------------------------------------------------------- motion */
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--ok-glow); }
+    50% { opacity: .55; box-shadow: 0 0 0 7px var(--ok-glow); }
+  }
+  @keyframes markGlow {
+    0% { box-shadow: 0 0 12px var(--lvl-glow); opacity: 1; }
+    100% { box-shadow: 0 0 24px var(--lvl-glow); opacity: .85; }
+  }
+  @keyframes revealUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes shimmer {
+    0% { background-position: 200% 0%; }
+    100% { background-position: -200% 0%; }
+  }
+  @keyframes swell {
+    0%, 100% { transform: scaleX(1); filter: blur(1px); }
+    50% { transform: scaleX(1.05); filter: blur(1.5px); }
+  }
+  @keyframes sonarSweep {
+    0% { transform: translateY(102%); opacity: 0; }
+    15% { opacity: .85; }
+    85% { opacity: .85; }
+    100% { transform: translateY(-102%); opacity: 0; }
+  }
+  @keyframes bubbleRise {
+    0% { transform: translateY(0) scale(1); opacity: 0; }
+    20% { opacity: .55; }
+    100% { transform: translateY(-150%) scale(.4); opacity: 0; }
+  }
+  @keyframes ring {
+    0% { transform: translate(-50%, 0) scale(.5); opacity: 0; }
+    40% { opacity: .6; }
+    100% { transform: translate(-50%, -110%) scale(1.4); opacity: 0; }
+  }
+  @keyframes alarmField {
+    0%, 100% { opacity: .12; transform: scale(1); }
+    50% { opacity: .30; transform: scale(1.04); }
+  }
+  @keyframes blink {
+    50% { opacity: .45; }
+  }
+  @keyframes mesh {
+    0%, 100% { background-position: 0% 0%, 100% 100%; }
+    50% { background-position: 100% 100%, 0% 0%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .001ms !important;
+    }
+  }
+
+  /* ---------------------------------------------------------------- mobile: asymmetric stack, not equal width */
+  @media (max-width: 860px) {
+    main { padding: 18px 16px 28px; }
+    .nav { gap: 10px; padding: 10px 4px; }
+    .nav-menu { gap: 8px; }
+    .nav-link { font-size: .75rem; padding: 5px 8px; }
+    .hero { padding: 18px 4px 4px; gap: 10px; }
+    .instrument { width: clamp(200px, 30vw, 260px); }
+    .stage {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "tube" "electrodes" "lcd";
+      justify-items: stretch;
+      gap: 14px;
+      padding: 14px 0 4px;
+    }
+    .tube-panel { width: 100%; max-width: 420px; justify-self: center; padding: 16px 16px 12px; }
+    .el-panel { width: 100%; max-width: 420px; justify-self: center; padding: 12px 16px 10px; }
+    .lcd-panel { width: 100%; max-width: 420px; justify-self: center; padding: 14px 16px; }
+    .tube { width: min(320px, 100%); }
+    .gauge-hint { text-align: center; }
+    .lcd-screen { max-width: 100%; }
+    .el-panel .electrodes { height: auto; flex-direction: row; justify-content: space-between; }
+    .el-panel .el { flex-direction: column; justify-content: flex-start; align-items: center; gap: 4px; width: auto; }
+    .el-panel .el:nth-child(1) { order: 4; }
+    .el-panel .el:nth-child(2) { order: 3; }
+    .el-panel .el:nth-child(3) { order: 2; }
+    .el-panel .el:nth-child(4) { order: 1; }
+    .el-panel .el-label { min-width: 0; text-align: center; }
+    .alerts-card { min-height: 260px; }
+    .demo-bar button { font-size: .72rem; padding: 5px 10px; }
+    .chip--status { font-size: .95rem; padding: 5px 12px; }
+    .el-label { min-width: 26px; font-size: .68rem; }
+  }
+</style>
+</head>
+<body class="shell-body lv0">
+  <div class="shell">
+    <nav class="nav">
+      <div class="nav-brand">
+        <div class="nav-mark" aria-hidden="true"></div>
+        <a class="nav-text" href="#" style="color:var(--text);text-decoration:none">FLOODALERT</a>
+        <span class="nav-badge">DEMO DATA</span>
+      </div>
+      <div class="nav-menu">
+        <a class="nav-link active" href="#overview">Overview</a>
+        <a class="nav-link" href="#sensors">Sensors</a>
+        <a class="nav-link" href="#alerts">Alerts</a>
+        <a class="nav-link" href="#device">Device</a>
+        <a class="nav-link" href="#history">History</a>
+      </div>
+      <div class="nav-link-state">
+        <div class="nav-dot" id="navDot" aria-label="Online"></div>
+        <div>
+          <div class="nav-status">Terhubung</div>
+          <div class="nav-meta" id="navMeta">Online · sensor siap</div>
+        </div>
+      </div>
+    </nav>
+
+    <main>
+      <header class="hero">
+        <div class="hero-alarm" aria-hidden="true">
+          <div class="pulse-ring"></div>
+          <div class="pulse-ring"></div>
+        </div>
+        <div class="badge-row">
+          <span class="chip chip--status chip--norm" id="chip">NORMAL</span>
+          <span class="tag" id="trendTag">Stabil →</span>
+        </div>
+        <div class="instrument-wrap">
+          <svg class="instrument" viewBox="0 0 260 260" aria-label="Indikator level air 0 sampai 4" role="img">
+            <defs>
+              <filter id="needleGlow" x="-40%" y="-40%" width="180%" height="180%" color-interpolation-filters="sRGB">
+                <feGaussianBlur stdDeviation="3" result="blur"/>
+                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+            </defs>
+            <path class="dial" d="M36,146 A100,100 0 0 1 224,146"/>
+            <path id="arcLit" class="arc-lit" d="M36,146 A100,100 0 0 1 36,146"/>
+            <g class="ticks" id="ticks">
+              <line class="tick" x1="36" y1="146" x2="51.0" y2="151.4"/>
+              <line class="tick" x1="72.6" y1="98.1" x2="81.8" y2="111.2"/>
+              <line class="tick" x1="130" y1="80" x2="130" y2="96"/>
+              <line class="tick" x1="187.4" y1="98.1" x2="178.2" y2="111.2"/>
+              <line class="tick" x1="224" y1="146" x2="209.0" y2="151.4"/>
+            </g>
+            <g class="tick-labels">
+              <text x="36" y="160">0</text>
+              <text x="72.6" y="113">1</text>
+              <text x="130" y="95">2</text>
+              <text x="187.4" y="113">3</text>
+              <text x="224" y="160">4</text>
+            </g>
+            <line id="needle" class="needle" x1="130" y1="180" x2="130" y2="102"/>
+            <circle cx="130" cy="180" r="5" fill="#07090e" stroke="var(--lvl)" stroke-width="2"/>
+            <text class="seg-lab" x="130" y="199">LEVEL</text>
+            <g id="segs">
+              <rect class="seg" id="sa" x="115.3" y="202.1" rx="2.5" width="29.4" height="5"/>
+              <rect class="seg" id="sb" x="146.6" y="205.2" rx="2.5" width="5" height="17.2"/>
+              <rect class="seg" id="sc" x="146.6" y="225.5" rx="2.5" width="5" height="17.2"/>
+              <rect class="seg" id="sd" x="115.3" y="244.7" rx="2.5" width="29.4" height="5"/>
+              <rect class="seg" id="se" x="108.8" y="225.5" rx="2.5" width="5" height="17.2"/>
+              <rect class="seg" id="sf" x="108.8" y="205.2" rx="2.5" width="5" height="17.2"/>
+              <rect class="seg" id="sg" x="115.3" y="222.2" rx="2.5" width="29.4" height="5"/>
+            </g>
+            <text class="seg-den" x="162" y="230">/ 4</text>
+          </svg>
+        </div>
+        <p id="msg">Air dalam kondisi aman.</p>
+        <div class="hero-sub">
+          <span id="heroSub">Terhubung · diperbarui <span id="ago">baru saja</span></span>
+          <svg class="spark" id="spark" viewBox="0 0 100 28" aria-hidden="true">
+            <path id="sparkPath" />
+          </svg>
+        </div>
+      </header>
+
+      <div class="stage">
+        <section class="panel el-panel" id="electrodesLeft">
+          <div class="electrodes"></div>
+        </section>
+        <section class="panel tube-panel">
+          <div class="tube" id="tube">
+            <div class="depth-mark" style="top: 0%;" data-lab="E4"></div>
+            <div class="depth-mark" style="top: 33.33%;" data-lab="E3"></div>
+            <div class="depth-mark" style="top: 66.67%;" data-lab="E2"></div>
+            <div class="depth-mark" style="top: 100%;" data-lab="E1"></div>
+            <div class="water-fill" id="waterFill" style="--fill: 0%;"></div>
+            <div class="surface" id="surface"></div>
+            <div class="shine" id="shine"></div>
+            <div class="sonar" id="sonar"></div>
+            <div class="bubbles" id="bubbles"></div>
+          </div>
+          <p class="gauge-hint">E1 paling bawah → E4 paling atas · titik nyala = terendam air</p>
+        </section>
+        <section class="panel lcd-panel lcd-card-style">
+          <div class="lcd-screen">
+            <div class="lcd-line" id="lcd1">FLOODALERT v0.2.0     </div>
+            <div class="lcd-line" id="lcd2">STATUS: NORMAL        </div>
+            <div class="lcd-line" id="lcd3">LEVEL: 0/4  E:0000     </div>
+            <div class="lcd-line" id="lcd4">Sistem normal     </div>
+            <div class="lcd-cursor" id="lcdCursor" style="left:17ch;top:3ch;"></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="alerts-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #1a2434;">
+          <h2 style="font-size:1.05rem;font-weight:800;letter-spacing:.03em;color:var(--text)">Peringatan Terbaru</h2>
+          <span id="alertCount" style="font-size:.68rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:2px 8px;border:1px solid var(--lvl);color:var(--lvl);border-radius:4px;box-shadow:0 0 10px var(--lvl-glow)">0</span>
+        </div>
+        <ul id="alertsList"></ul>
+        <p class="empty" id="alertsEmpty" hidden>Belum ada peringatan.</p>
+      </section>
+
+      <div class="demo-bar">
+        <span class="demo-label">Demo level:</span>
+        <button type="button" data-lv="0">NORMAL</button>
+        <button type="button" data-lv="1">WASPADA</button>
+        <button type="button" data-lv="2">SIAGA</button>
+        <button type="button" data-lv="3">SIAGA TINGGI</button>
+        <button type="button" data-lv="4">BAHAYA</button>
+        <label class="auto" id="autoLabel">
+          <input type="checkbox" id="autoToggle" checked> Simulasi otomatis
+        </label>
+      </div>
+    </main>
+
+    <footer class="foot">Simulasi data latih untuk ujian praktik fisika — tidak ada data sensor nyata.</footer>
+  </div>
+
+  <div class="sr-only" aria-live="polite" id="aria"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const LV = [
+        { label: 'NORMAL',  msg: 'Air dalam kondisi aman.',   cls: 'norm' },
+        { label: 'WASPADA', msg: 'Air mulai menaik. Waspada.', cls: 'waspada' },
+        { label: 'SIAGA',   msg: 'Air tinggi. Siap-siap.',   cls: 'siaga' },
+        { label: 'SIAGA TINGGI', msg: 'Air sangat tinggi. Siaga tinggi.', cls: 'st3' },
+        { label: 'BAHAYA',  msg: 'BAHAYA! Air melewati ambang bahaya.', cls: 'bahaya' }
+      ];
+
+      const SEGMENTS = {
+        0: ['sa','sb','sc','sd','se','sf'],
+        1: ['sb','sc'],
+        2: ['sa','sb','sd','se','sg'],
+        3: ['sa','sb','sc','sd','sg'],
+        4: ['sb','sc','sf','sg']
+      };
+
+      const ARC_END = {
+        0: { x: 36,  y: 146 },
+        1: { x: 72.6, y: 98.1 },
+        2: { x: 130,  y: 80 },
+        3: { x: 187.4, y: 98.1 },
+        4: { x: 224,  y: 146 }
+      };
+      const NEEDLE_END = {
+        0: { x: 56.7, y: 153.3 },
+        1: { x: 85.3, y: 116.1 },
+        2: { x: 130,  y: 102 },
+        3: { x: 174.7, y: 116.1 },
+        4: { x: 203.3, y: 153.3 }
+      };
+
+      const els = {
+        body: document.body,
+        chip: document.getElementById('chip'),
+        msg: document.getElementById('msg'),
+        trendTag: document.getElementById('trendTag'),
+        ago: document.getElementById('ago'),
+        navMeta: document.getElementById('navMeta'),
+        arcLit: document.getElementById('arcLit'),
+        needle: document.getElementById('needle'),
+        ticks: Array.from(document.querySelectorAll('#ticks .tick')),
+        tickLabels: Array.from(document.querySelectorAll('.tick-labels text')),
+        segs: {
+          sa: document.getElementById('sa'),
+          sb: document.getElementById('sb'),
+          sc: document.getElementById('sc'),
+          sd: document.getElementById('sd'),
+          se: document.getElementById('se'),
+          sf: document.getElementById('sf'),
+          sg: document.getElementById('sg')
+        },
+        waterFill: document.getElementById('waterFill'),
+        surface: document.getElementById('surface'),
+        bubbles: document.getElementById('bubbles'),
+        sparkPath: document.getElementById('sparkPath'),
+        lcd1: document.getElementById('lcd1'),
+        lcd2: document.getElementById('lcd2'),
+        lcd3: document.getElementById('lcd3'),
+        lcd4: document.getElementById('lcd4'),
+        alertsList: document.getElementById('alertsList'),
+        alertCount: document.getElementById('alertCount'),
+        alertsEmpty: document.getElementById('alertsEmpty'),
+        aria: document.getElementById('aria'),
+        demoButtons: document.querySelectorAll('.demo-bar button'),
+        autoToggle: document.getElementById('autoToggle'),
+        navLinks: document.querySelectorAll('.nav-link')
+      };
+
+      let lv = 0;
+      let prev = -1;
+      let autoOn = true;
+      let tick = 0;
+      let hist = [0];
+      const MAX_ALERTS = 8;
+      const ARROW = { up: '↑', down: '↓', flat: '→' };
+
+      function pad20(s) {
+        return String(s).slice(0, 20).padEnd(20, ' ');
+      }
+
+      function buildElectrodes(root) {
+        root.innerHTML = '';
+        ['E4', 'E3', 'E2', 'E1'].forEach(function (lab) {
+          const el = document.createElement('div');
+          el.className = 'el';
+          el.innerHTML = '<span class="el-label">' + lab + '</span><span class="el-dot"></span>';
+          el._n = Number(lab.slice(1));
+          root.appendChild(el);
+        });
+      }
+
+      function updateElectrodes() {
+        document.querySelectorAll('.electrodes').forEach(function (root) {
+          for (let i = 0; i < root.children.length; i++) {
+            const el = root.children[i];
+            el.classList.toggle('wet', el._n <= lv);
+          }
+        });
+      }
+
+      function renderInstrument() {
+        const a = ARC_END[lv];
+        els.arcLit.setAttribute('d', 'M36,146 A100,100 0 0 1 ' + a.x + ',' + a.y);
+        const n = NEEDLE_END[lv];
+        els.needle.setAttribute('x2', n.x);
+        els.needle.setAttribute('y2', n.y);
+        els.ticks.forEach(function (t, i) { t.classList.toggle('lit', i <= lv); });
+        els.tickLabels.forEach(function (t, i) { t.classList.toggle('lit', i <= lv); });
+        SEGMENTS[lv].forEach(function (s) { els.segs[s].classList.add('on'); });
+        Object.keys(els.segs).forEach(function (k) {
+          if (!SEGMENTS[lv].includes(k)) els.segs[k].classList.remove('on');
+        });
+      }
+
+      function timeNow() {
+        const d = new Date();
+        return d.getHours().toString().padStart(2, '0') + ':' +
+               d.getMinutes().toString().padStart(2, '0');
+      }
+
+      function addAlert(text) {
+        const li = document.createElement('li');
+        li.className = 'alert-item';
+        li.innerHTML =
+          '<div class="alert-time">' + timeNow() + '</div>' +
+          '<div class="alert-text">' + text + '</div>' +
+          '<div class="alert-dot" style="background:var(--lvl)"></div>';
+        if (els.alertsList.firstChild) {
+          els.alertsList.insertBefore(li, els.alertsList.firstChild);
+        } else {
+          els.alertsList.appendChild(li);
+        }
+        while (els.alertsList.children.length > MAX_ALERTS) {
+          els.alertsList.removeChild(els.alertsList.lastChild);
+        }
+        els.alertCount.textContent = Math.min(els.alertsList.children.length, MAX_ALERTS);
+        els.alertsEmpty.hidden = els.alertsList.children.length > 0;
+      }
+
+      function sparkPathPoints() {
+        const pts = [];
+        const n = hist.length;
+        hist.forEach(function (v, i) {
+          const x = (i / Math.max(n - 1, 1)) * 100;
+          const y = 28 - (v / 4) * 22;
+          pts.push(x + ',' + y);
+        });
+        return pts.join(' ');
+      }
+
+      function renderSpark() {
+        els.sparkPath.setAttribute('d', 'M' + sparkPathPoints());
+      }
+
+      function updateLcd() {
+        const d = LV[lv];
+        const bits = '1111'.slice(0, lv).padEnd(4, '0');
+        els.lcd1.textContent = pad20('FLOODALERT v0.2.0');
+        els.lcd2.textContent = pad20('STATUS: ' + d.label);
+        els.lcd3.textContent = pad20('LEVEL: ' + lv + '/4  E:' + bits);
+        els.lcd4.textContent = pad20(lv === 4 ? 'ALARM! BUZZER ON   ' : 'Sistem normal     ');
+      }
+
+      function setAgo() {
+        let s;
+        if (tick < 8) s = 'baru saja';
+        else if (tick >= 60) s = '1 menit yang lalu';
+        else s = tick + ' detik yang lalu';
+        els.ago.textContent = s;
+        els.navMeta.textContent = 'Online · ' + s;
+      }
+
+      function setLevel(n) {
+        n = Math.max(0, Math.min(4, n | 0));
+        if (n === lv) {
+          tick++;
+          setAgo();
+          return;
+        }
+        prev = lv;
+        lv = n;
+        const d = LV[lv];
+        const trend = lv > prev ? 'Naik ' + ARROW.up : lv < prev ? 'Turun ' + ARROW.down : 'Stabil ' + ARROW.flat;
+
+        els.body.className = 'shell-body lv' + lv + (lv === 4 ? ' alarm' : '');
+        els.chip.textContent = d.label;
+        els.chip.className = 'chip chip--status chip--' + d.cls;
+        els.msg.textContent = d.msg;
+        els.trendTag.textContent = trend;
+
+        els.waterFill.style.setProperty('--fill', (lv * 25) + '%');
+        els.surface.style.setProperty('--fill', (lv * 25) + '%');
+        els.bubbles.style.setProperty('--fill', (lv * 25) + '%');
+        updateElectrodes();
+        renderInstrument();
+        updateLcd();
+        renderSpark();
+
+        if (lv > prev) addAlert('Level naik ke ' + d.label + ' (' + lv + '/4)');
+        else addAlert('Turun ke ' + d.label + ' (' + lv + '/4)');
+
+        tick = 0;
+        setAgo();
+        els.aria.textContent = d.label + '. ' + d.msg + '. Level ' + lv + ' dari 4.';
+        document.title = d.label + ' — FLOODALERT Level ' + lv + '/4';
+        updateDemoButtons();
+      }
+
+      function updateDemoButtons() {
+        els.demoButtons.forEach(function (b) {
+          b.classList.toggle('active', Number(b.dataset.lv) === lv);
+        });
+      }
+
+      function tickLoop() {
+        if (!autoOn) return;
+        tick++;
+        setAgo();
+        if (tick % 6 === 0) {
+          const r = Math.random();
+          let nl = lv;
+          if (r < 0.30) nl = Math.min(4, lv + 1);
+          else if (r < 0.60) nl = Math.max(0, lv - 1);
+          if (nl !== lv) {
+            hist.push(nl);
+            if (hist.length > 8) hist.shift();
+            setLevel(nl);
+          }
+        }
+      }
+
+      function init() {
+        buildElectrodes(document.querySelector('.electrodes'));
+        updateElectrodes();
+        renderInstrument();
+        updateLcd();
+        renderSpark();
+        updateDemoButtons();
+
+        els.demoButtons.forEach(function (b) {
+          b.addEventListener('click', function () {
+            const target = Number(b.dataset.lv);
+            hist.push(target);
+            if (hist.length > 8) hist.shift();
+            setLevel(target);
+          });
+        });
+
+        els.autoToggle.addEventListener('change', function () {
+          autoOn = els.autoToggle.checked;
+          if (!autoOn) tick = 0;
+        });
+
+        els.navLinks.forEach(function (a) {
+          a.addEventListener('click', function (e) {
+            e.preventDefault();
+            els.navLinks.forEach(function (x) { x.classList.remove('active'); });
+            a.classList.add('active');
+          });
+        });
+
+        setInterval(tickLoop, 1000);
+        setLevel(0);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
