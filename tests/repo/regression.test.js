@@ -263,7 +263,7 @@ test('README menyebut hitungan tes yang sesuai aktual (M-12b)', () => {
       const src = fs.readFileSync(path.join(root, name), 'utf8');
       return total + (src.match(/^test\(/gm) || []).length;
     }, 0);
-  const nativeCount = ['test_logic', 'test_logic4'].reduce((total, suite) => {
+  const nativeCount = ['test_logic', 'test_logic4', 'test_status_json', 'test_status_json4'].reduce((total, suite) => {
     const src = fs.readFileSync(
       path.join(root, 'tests', 'native', 'test', suite, `${suite}.cpp`), 'utf8');
     return total + (src.match(/RUN_TEST\(/g) || []).length;

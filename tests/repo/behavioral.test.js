@@ -257,4 +257,9 @@ test('token tidak pernah diekspos ke LCD atau Serial', () => {
   assert.doesNotMatch(setup, /Serial\.[^\n]*apPass/, 'sandi AP hanya boleh dicetak di startAccessPoint()');
   const status = read('firmware/FLOODALERT/status_json.h');
   assert.doesNotMatch(status, /tokenValue|token/);
+  const capture = ino.slice(ino.indexOf('static FaStatusSnapshot captureStatus()'),
+                            ino.indexOf('static void handleStatus('));
+  assert.ok(capture.length > 0, 'captureStatus() tidak ditemukan');
+  assert.doesNotMatch(capture, /tokenValue|apPass|FLOODALERT_TOKEN|FLOODALERT_AP_PASS|FLOODALERT_OTA_PASS/,
+    'kredensial tidak boleh masuk snapshot status');
 });

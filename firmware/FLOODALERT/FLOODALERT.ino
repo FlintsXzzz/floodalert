@@ -250,16 +250,8 @@ static void faSecureRandom(void *buf, size_t len) {
 }
 
 static const char *onOff(bool value) { return value ? "true" : "false"; }
-static const char *netKey() {
-  if (netState == NET_STA) return "sta";
-  if (netState == NET_AP) return "ap";
-  return "connecting";
-}
-static const char *bootKey() {
-  if (bootPhase == BOOT_READY) return "ready";
-  if (bootPhase == BOOT_I2C) return "i2c";
-  return "wifi";
-}
+// Spelling wifi_state/boot_phase kini diturunkan status_json.h dari kode
+// net_state/boot_phase snapshot (faNetStateKey/faStatusBootKey).
 
 // mDNS perlu didaftarkan ulang setiap perpindahan AP/STA supaya nama tetap
 // terlihat dari komputer setelah jaringan berubah.

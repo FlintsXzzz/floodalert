@@ -18,8 +18,8 @@ Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL
 | ---- | ---------- |
 | `proposal_FLOODALERT_Kelompok_2.md` | Proposal lengkap (BAB I–V + lampiran format data) |
 | `firmware/FLOODALERT/` | Sketch ESP32, `logic.h`, empat env PlatformIO, `secrets.example.h` |
-| `tests/native/` | 51 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
-| `tests/repo/` | 95 tes Node untuk kontrak firmware, MQTT, LCD, kebersihan, dan proposal |
+| `tests/native/` | 58 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
+| `tests/repo/` | 90 tes Node untuk kontrak firmware, MQTT, LCD, kebersihan, dan proposal |
 | `hardware/enclosure/` | Kotak parametrik OpenSCAD dan `params.csv`. STL tidak disimpan. `cadquery/` berisi sumber CadQuery Rev B suplemen dalam bentuk teks. |
 | `dashboard/` | Aplikasi web React dan Vite terpisah. Demo menjadi default. Mode live memakai `/api/status` mode 4-level. Lihat `dashboard/IMPORT-NOTES.md`. |
 | `.github/workflows/ci.yml` | Guard proposal, compile, empat env PIO, dan kedua suite tes |
@@ -32,7 +32,7 @@ Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL
 Hitung ulang hitungan tes pada tabel itu dengan perintah berikut.
 
 ```
-grep -h -o 'RUN_TEST(' tests/native/test/test_logic/test_logic.cpp tests/native/test/test_logic4/test_logic4.cpp | wc -l
+grep -h -o 'RUN_TEST(' tests/native/test/test_logic/test_logic.cpp tests/native/test/test_logic4/test_logic4.cpp tests/native/test/test_status_json/test_status_json.cpp tests/native/test/test_status_json4/test_status_json4.cpp | wc -l
 git ls-files tests/repo | grep '\.test\.js$' | xargs grep -h -c '^test(' | awk '{s+=$1} END {print s}'
 ```
 
