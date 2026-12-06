@@ -136,8 +136,10 @@ menentukan nilai `invert` di `FaInputConfig` firmware; perbarui komentar
 
 ### 7.4 Pulsa strobo, urutan level, dan sakelar catu papan
 
-1. **LED strobo:** LED strobo biru-merah berkedip sendiri, sehingga sinyalnya
-   berpulsa. Pada firmware, kanal GPIO34 dibaca lewat jendela pulsa
+1. **LED strobo (VERIFIKASI):** kanal GPIO34 diduga LED strobo biru-merah
+   yang berkedip sendiri, sehingga sinyalnya berpulsa — premis ini belum
+   terukur, jangan anggap fakta. Pada firmware, kanal GPIO34 dibaca lewat
+   jendela pulsa
    (`FA_PULSE_WINDOW_MS` = 1000 ms): kanal dianggap aktif bila ada sampel
    aktif dalam 1 detik terakhir. Ukur lebar pulsa dan periodenya dengan
    multimeter/assistant mode di titik sadap, catat di tabel, dan sesuaikan
@@ -145,18 +147,91 @@ menentukan nilai `invert` di `FaInputConfig` firmware; perbarui komentar
 2. **Urutan level:** celup satu elektroda pada satu waktu (L1, lalu L2, dst.)
    dan catat LED mana yang menyala lebih dulu serta GPIO mana yang berubah.
    Pemetaan GPIO→L1..L4 di firmware terpusat pada `LEVEL_PINS`
-   (`PIN_LEVEL1`..`PIN_LEVEL4`); bila urutan hasil ukur berbeda dari
-   32/33/34/35, ubah konstanta itu dan samakan `CHANNEL_GPIO` di dashboard —
-   jangan mengubah keduanya secara terpisah. Titik sink remap ada tiga:
-   (1) `LEVEL_PINS` di firmware, (2) `CHANNEL_GPIO` di dashboard, dan
-   (3) derivasi indeks strobo: firmware mencari GPIO34 di `LEVEL_PINS`
-   otomatis, jadi kanal strobo mengikuti pin 34 tanpa indeks hardcoded.
+   (`PIN_LEVEL1`..`PIN_LEVEL4`) di `level_sampling.h`; pin tiap kanal
+   `levelChannels[i]` membaca pin langsung dari `LEVEL_PINS[i]`, jadi tidak
+   ada salinan pin kedua yang perlu disamakan. Bila urutan hasil ukur berbeda
+   dari 32/33/34/35, ubah `PIN_LEVEL1`..`PIN_LEVEL4`/`LEVEL_PINS` itu dan
+   samakan `CHANNEL_GPIO` di dashboard — jangan mengubah keduanya secara
+   terpisah. Titik sink remap ada tiga:
+   (1) `PIN_LEVEL1`..`PIN_LEVEL4` + urutan `LEVEL_PINS` di firmware,
+   (2) `CHANNEL_GPIO` di dashboard, dan
+   (3) `PIN_LEVEL_STROBE`: filter pulsa dipilih dengan membandingkan pin
+   kanal terhadap konstanta ini saat init, jadi pin strobo harus tetap sama
+   dengan pin strobo di `LEVEL_PINS`. Tes kontrak `tests/repo/firmware.test.js`
+   mengunci nilai absolut 32/33/34/35, urutan `LEVEL_PINS`, penurunan pin
+   kanal, dan strobo==GPIO34.
 3. **Sakelar catu papan OFF:** matikan sakelar yang memutus catu perfboard
    (LED + buzzer) dan amati keempat sadapan. Bila titik sadap mengambang
-   terbaca aktif semua, firmware saat ini tidak menandainya sebagai fault
-   (`faAllActiveFault` dipertahankan untuk diskriminator mendatang setelah
-   ukur §7) — pola ini juga muncul bila air nyata mencapai L4,
+   terbaca aktif semua, firmware saat ini tidak menandainya sebagai fault —
+   pola ini juga muncul bila air nyata mencapai L4,
    jadi bedakan keduanya dari hasil ukur tegangan pada 7.3 sebelum
    menyimpulkan. Bila sadapan terbaca basah palsu saat sakelar OFF,
    pertimbangkan pull-up 10 kΩ ke 3V3 ESP32 di sisi sebelum sakelar pada
-   tiap jalur, lalu ukur ulang.
+   tiap jalur, lalu ukur ulang. Saran ini mengasumsikan polaritas aktif-LOW
+   hasil ukur §7.2–7.3; bila polaritas terukur aktif-HIGH, pakai pull-down
+   ke GND sebagai gantinya.
+
+### 7.5 Gerbang diskriminator all-active (sense catu papan)
+
+Bagian ini mencatat hasil ukur untuk diskriminator all-active: sense
+catu papan ditambah pull sadapan terverifikasi. Diskriminator itu hanya
+menambah flag `sensor_fault`; level air dan alarm tidak pernah
+diturunkan karenanya. Status bagian ini PENDING selama masih ada sel
+`[Isi]`. Baris status selesai hanya ditambahkan pada commit flip
+`LEVEL_PULLS_VERIFIED`, dengan bentuk `Status: LENGKAP (<tanggal>)`
+sebagai baris tersendiri di akhir bagian ini. Penjaga tes untuk status
+itu ditambahkan bersama kode diskriminator; sampai penjaga itu ada,
+jangan menambahkan baris status. Jangan menambahkan baris itu sebelum
+tabel di bawah lengkap.
+
+A. Topologi COM dan sakelar
+
+| Item | Hasil ukur |
+| --- | --- |
+| Tujuan COM (net yang terhubung) | `[Isi]` |
+| Ikatan COM ke GND ESP32 | `[Isi]` |
+| Node yang diputus sakelar catu papan | `[Isi]` |
+| Titik sense hilir sakelar (tersedia / tidak) | `[Isi]` |
+| Pin spare terpilih dan bukti kontinuitasnya tak terhubung ke net lain | `[Isi]` |
+| Revisi persis papan DevKit yang dipakai | `[Isi]` |
+
+B. Keadaan listrik per kanal (dari §7.2–7.3)
+
+| Kanal | Polaritas terukur | Pull existing (nilai + net, atau tidak ada) | Kering: kolektor / GPIO (V) | Basah: kolektor / GPIO (V) |
+| --- | --- | --- | --- | --- |
+| L1 (GPIO32) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
+| L2 (GPIO33) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
+| L3 (GPIO34) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
+| L4 (GPIO35) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
+
+- Tegangan catu transistor terukur: `[Isi]`
+- Semua tegangan GPIO ≤3,3 V pada kering dan basah (lulus/gagal): `[Isi]`
+
+C. Jaringan sense catu papan
+
+- Resistor R_top / R_bot / R_pu / R_prot (nilai terpasang): `[Isi]`
+- Tegangan pada pin sense saat papan ON (`V_on`): `[Isi]`
+- Tegangan pada pin sense saat papan OFF (`V_off`): `[Isi]`
+- Tegangan saat kabel sense putus di sisi ESP32: `[Isi]`
+- Backfeed rail papan saat OFF dengan kabel sense terpasang: `[Isi]`
+- Pantulan sakelar (durasi terukur): `[Isi]`
+
+D. Baseline papan OFF dan keputusan gerbang
+
+- Perilaku keempat sadapan saat sakelar OFF, sebelum pull: `[Isi]`
+- Hasil tes bond COM sementara ke GND ESP32: `[Isi]`
+- Perilaku keempat sadapan saat sakelar OFF, sesudah pull: `[Isi]`
+- Matriks penerimaan (papan ON/OFF × kering sampai L4 × sense utuh/putus): `[Isi]`
+- Keputusan gerbang (lanjut/stop; bandingkan §7.4 butir 3): `[Isi]`
+
+Tata cara:
+
+- Ukur kontinuitas dan resistansi hanya dengan daya mati (§7.1).
+- Sebelum sadapan yang belum dikenal menyentuh GPIO, putus dulu
+  sambungannya dan pakai catu yang dibatasi arus.
+- Pakai satu sumber 5 V yang diatur. Ukur semua tegangan terhadap GND
+  yang sama.
+- Sesudah pull terpasang, ulangi ukur kering/basah dan gate ≤3,3 V
+  (§7.3) sebelum pin disambung kembali permanen.
+- Bila papan OFF dan baris fault tampil, artinya belum terverifikasi.
+  Pulihkan catu papan untuk mengukur air.
