@@ -54,7 +54,7 @@ export interface DeviceInfo {
 
 export type Severity = 'info' | 'warning' | 'elevated' | 'high' | 'critical';
 
-export type AlertKind = 'level-rise' | 'level-fall' | 'sensor-fault' | 'connection-lost' | 'connection-restored';
+type AlertKind = 'level-rise' | 'level-fall' | 'sensor-fault' | 'connection-lost' | 'connection-restored';
 
 export type Delivery = 'pending' | 'delivered' | 'queued' | 'failed' | 'not-configured';
 

@@ -6,11 +6,11 @@ import { createDemoSource, type DemoSource, type Scenario } from '../data/mock/s
 import { LINK, type FloodSource } from '../data/source';
 import { alertsForChange, nextId, type Observation } from './alertEngine';
 
-export type Mode = 'demo' | 'device';
+type Mode = 'demo' | 'device';
 export type HistoryRange = '1h' | '6h' | '24h';
 export const RANGE_MS: Record<HistoryRange, number> = { '1h': 3_600_000, '6h': 21_600_000, '24h': 86_400_000 };
 
-export interface AppState {
+interface AppState {
   mode: Mode;
   scenario: Scenario;
   deviceUrl: string;

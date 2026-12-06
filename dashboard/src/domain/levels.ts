@@ -1,6 +1,6 @@
 import type { ChannelId, Level, SensorChannel, Severity } from './types';
 
-export interface LevelDef {
+interface LevelDef {
   level: Level;
   key: 'normal' | 'waspada' | 'siaga' | 'siaga-tinggi' | 'bahaya';
   /** Official status label (Indonesian early-warning terms). */
@@ -34,7 +34,7 @@ export function levelDef(level: Level): LevelDef {
  */
 const CHANNEL_GPIO: Record<ChannelId, 32 | 33 | 34 | 35> = { 1: 32, 2: 33, 3: 34, 4: 35 };
 
-export interface LevelReading {
+interface LevelReading {
   level: Level;
   /** Water fills from the bottom, so active channels must be contiguous from 1. */
   consistent: boolean;

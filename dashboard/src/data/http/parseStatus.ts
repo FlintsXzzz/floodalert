@@ -7,7 +7,7 @@ import type { DeviceInfo, Level, LevelSnapshot, SensorChannel } from '../../doma
  * returns a single-threshold ADC status. Unknown shapes are rejected with a
  * readable reason instead of being guessed at.
  */
-export interface ParsedStatus {
+interface ParsedStatus {
   snapshot: LevelSnapshot;
   device: Omit<DeviceInfo, 'connection' | 'lastContact'>;
   /** Set when the reported level disagreed with the electrodes. */
