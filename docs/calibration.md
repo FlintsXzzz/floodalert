@@ -100,6 +100,10 @@ komentar `// VERIFIKASI:`.
 | L4 (merah, jalur terpendek) | continuity kabel ke header | GPIO35 | \[Isi\] |
 | COM (cokelat, sepanjang papan) | catat tersambung ke mana | — | \[Isi\] |
 
+VERIFIKASI: warna pada tabel ini belum terkonfirmasi dan bertentangan dengan
+komentar di firmware (merah=GPIO33, kuning=GPIO35); jangan pilih salah satu
+sampai diukur pada §7.
+
 Ukur dengan daya mati. Pastikan tidak ada hubungan pendek antarjalur dan
 tidak ada jalur yang tertukar sebelum catu dinyalakan.
 
@@ -129,3 +133,30 @@ GPIO34/GPIO35 adalah input-only tanpa pull internal — catat apakah sudah ada
 resistor pull eksternal pada rangkaian nyata. Hasil ukur polaritas per kanal
 menentukan nilai `invert` di `FaInputConfig` firmware; perbarui komentar
 `// VERIFIKASI:` menjadi hasil pengukuran setelah dicatat.
+
+### 7.4 Pulsa strobo, urutan level, dan sakelar catu papan
+
+1. **LED strobo:** LED strobo biru-merah berkedip sendiri, sehingga sinyalnya
+   berpulsa. Pada firmware, kanal GPIO34 dibaca lewat jendela pulsa
+   (`FA_PULSE_WINDOW_MS` = 1000 ms): kanal dianggap aktif bila ada sampel
+   aktif dalam 1 detik terakhir. Ukur lebar pulsa dan periodenya dengan
+   multimeter/assistant mode di titik sadap, catat di tabel, dan sesuaikan
+   jendela hanya berdasarkan angka ukur tersebut.
+2. **Urutan level:** celup satu elektroda pada satu waktu (L1, lalu L2, dst.)
+   dan catat LED mana yang menyala lebih dulu serta GPIO mana yang berubah.
+   Pemetaan GPIO→L1..L4 di firmware terpusat pada `LEVEL_PINS`
+   (`PIN_LEVEL1`..`PIN_LEVEL4`); bila urutan hasil ukur berbeda dari
+   32/33/34/35, ubah konstanta itu dan samakan `CHANNEL_GPIO` di dashboard —
+   jangan mengubah keduanya secara terpisah. Titik sink remap ada tiga:
+   (1) `LEVEL_PINS` di firmware, (2) `CHANNEL_GPIO` di dashboard, dan
+   (3) derivasi indeks strobo: firmware mencari GPIO34 di `LEVEL_PINS`
+   otomatis, jadi kanal strobo mengikuti pin 34 tanpa indeks hardcoded.
+3. **Sakelar catu papan OFF:** matikan sakelar yang memutus catu perfboard
+   (LED + buzzer) dan amati keempat sadapan. Bila titik sadap mengambang
+   terbaca aktif semua, firmware saat ini tidak menandainya sebagai fault
+   (`faAllActiveFault` dipertahankan untuk diskriminator mendatang setelah
+   ukur §7) — pola ini juga muncul bila air nyata mencapai L4,
+   jadi bedakan keduanya dari hasil ukur tegangan pada 7.3 sebelum
+   menyimpulkan. Bila sadapan terbaca basah palsu saat sakelar OFF,
+   pertimbangkan pull-up 10 kΩ ke 3V3 ESP32 di sisi sebelum sakelar pada
+   tiap jalur, lalu ukur ulang.
