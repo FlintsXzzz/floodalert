@@ -1,0 +1,168 @@
+// status_json.h - pure status payload serializer for FLOODALERT.
+//
+// No Arduino dependencies: included by FLOODALERT.ino (and through it by
+// mqtt.h) and by tests/native, so the board and the host run the same code.
+//
+// The caller fills a plain FaStatusSnapshot (values and codes only) and
+// gets the complete payload text back. Key order, spellings, derived
+// values (led, status label, wifi mode/state keys, mode/boot keys,
+// timestamp text) and the MQTT alias tail are decided inside this module;
+// callers cannot produce an inconsistent payload. Returns false when the
+// inputs are invalid or the buffer would truncate; on false the buffer
+// contents are unspecified and must not be sent or published.
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include "logic.h"   // faModeKeyFor, faNetStateKey, FA_MODE_* / FA_NET_* codes
+#include "logic4.h"  // faWaterLevelLabel
+
+// Snapshot boot-phase codes. The sketch mirrors these values in its own
+// BootPhase enum; captureStatus() static_asserts that they stay aligned.
+enum FaStatusBootPhase {
+  FA_STATUS_BOOT_WIFI = 0,
+  FA_STATUS_BOOT_I2C = 1,
+  FA_STATUS_BOOT_READY = 2,
+};
+
+// Plain status values. String pointers are borrowed for the call only and
+// may be null (rendered as ""); ssid/ip are owned arrays so a snapshot
+// captured by value stays valid. Derived keys are never fields: led comes
+// from led_red, the status label from water_level, wifi.mode and
+// wifi_state from net_state, mode/boot keys from their codes, and the
+// timestamp text from uptime_s.
+struct FaStatusSnapshot {
+  int sensor_raw;
+  float sensor_v;
+  bool wet;
+  bool alarm;
+  bool sensor_fault;
+  bool led_red;
+  bool led_green;
+  bool buzzer;
+  int sensor_on;
+  int sensor_off;
+  bool lcd_ok;
+  unsigned int lcd_addr;
+  unsigned long uptime_s;
+  int mode;
+  int delay_s;
+  int boot_phase;
+  int i2c_devices;
+  int net_state;
+  bool ota_enabled;
+  bool mqtt_enabled;
+  int hist_len;
+
+  const char *device_id;
+  int water_level;
+  bool level_active[4];
+  char wifi_ssid[64];
+  int wifi_rssi;
+  const char *firmware;
+  char ip[64];
+};
+
+static inline const char *faStatusOnOff(bool value) {
+  return value ? "true" : "false";
+}
+
+static inline const char *faStatusBootKey(int boot_phase) {
+  switch (boot_phase) {
+    case FA_STATUS_BOOT_READY:
+      return "ready";
+    case FA_STATUS_BOOT_I2C:
+      return "i2c";
+    default:
+      return "wifi";
+  }
+}
+
+// Nested wifi.mode spelling, deliberately distinct from wifi_state:
+// its fallback is "unknown", never "connecting".
+static inline const char *faStatusWifiModeKey(int net_state) {
+  switch (net_state) {
+    case FA_NET_STA:
+      return "sta";
+    case FA_NET_AP:
+      return "ap";
+    default:
+      return "unknown";
+  }
+}
+
+static inline const char *faStatusTextOrEmpty(const char *text) {
+  return text ? text : "";
+}
+
+// Serialize *in into buf[0..size). True only when the complete payload
+// text plus NUL fits. The four-level segment renders only under
+// FLOODALERT_MODE_4LEVEL; the led_red/led_green aliases render only when
+// mqttExtras is set.
+static inline bool faStatusJsonRender(const FaStatusSnapshot *in, char *buf,
+                                      size_t size, bool mqttExtras) {
+  if (!in || !buf || size == 0) return false;
+
+  // Alias tail is composed first so the main snprintf receives exactly one
+  // %s argument for it (avoids -Wformat-extra-args).
+  char aliasTail[48];
+  if (mqttExtras) {
+    snprintf(aliasTail, sizeof(aliasTail),
+             ",\"led_red\":%s,\"led_green\":%s", faStatusOnOff(in->led_red),
+             faStatusOnOff(in->led_green));
+  } else {
+    aliasTail[0] = '\0';
+  }
+
+#if defined(FLOODALERT_MODE_4LEVEL)
+  char tsText[24];
+  snprintf(tsText, sizeof(tsText), "%lu", (unsigned long)in->uptime_s);
+#endif
+
+  const int n =
+      snprintf(buf, size,
+               "{\"sensor_raw\":%d,\"sensor_v\":%.3f,\"wet\":%s,\"alarm\":%s,"
+               "\"sensor_fault\":%s,\"led\":%s,\"buzzer\":%s,"
+               "\"sensor_on\":%d,\"sensor_off\":%d,"
+               "\"lcd\":%s,\"lcd_addr\":\"0x%02X\",\"uptime_s\":%lu,"
+               "\"mode\":\"%s\",\"delay_s\":%d,"
+               "\"boot_phase\":\"%s\",\"i2c_devices\":%d,\"wifi_state\":\"%s\","
+               "\"ota_enabled\":%s,\"mqtt_enabled\":%s,"
+               "\"hist_len\":%d"
+#if defined(FLOODALERT_MODE_4LEVEL)
+               ",\"device_id\":\"%s\",\"online\":true,\"water_level\":%d,"
+               "\"sensors\":{\"level_1\":%s,\"level_2\":%s,\"level_3\":%s,"
+               "\"level_4\":%s},"
+               "\"status\":\"%s\",\"timestamp\":\"%s\","
+               "\"wifi\":{\"mode\":\"%s\",\"ssid\":\"%s\",\"rssi\":%d},"
+               "\"firmware\":\"%s\",\"ip\":\"%s\""
+#endif
+               "%s}",
+               in->sensor_raw, (double)in->sensor_v, faStatusOnOff(in->wet),
+               faStatusOnOff(in->alarm), faStatusOnOff(in->sensor_fault),
+               faStatusOnOff(in->led_red), faStatusOnOff(in->buzzer),
+               in->sensor_on, in->sensor_off, faStatusOnOff(in->lcd_ok),
+               in->lcd_addr, (unsigned long)in->uptime_s,
+               faModeKeyFor(in->mode), in->delay_s,
+               faStatusBootKey(in->boot_phase), in->i2c_devices,
+               faNetStateKey((FaNetState)in->net_state),
+               faStatusOnOff(in->ota_enabled),
+               faStatusOnOff(in->mqtt_enabled), in->hist_len,
+#if defined(FLOODALERT_MODE_4LEVEL)
+               faStatusTextOrEmpty(in->device_id), in->water_level,
+               faStatusOnOff(in->level_active[0]),
+               faStatusOnOff(in->level_active[1]),
+               faStatusOnOff(in->level_active[2]),
+               faStatusOnOff(in->level_active[3]),
+               faWaterLevelLabel(in->water_level), tsText,
+               faStatusWifiModeKey(in->net_state), in->wifi_ssid,
+               in->wifi_rssi, faStatusTextOrEmpty(in->firmware), in->ip,
+#endif
+               aliasTail);
+  if (n < 0 || (size_t)n >= size) return false;
+  return true;
+}

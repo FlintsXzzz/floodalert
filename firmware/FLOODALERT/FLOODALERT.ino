@@ -21,6 +21,7 @@
 #if defined(FLOODALERT_MODE_4LEVEL)
 #include "logic4.h"
 #endif
+#include "status_json.h"
 #include "web_ui.h"
 
 // secrets.h harus lebih dulu: guard OTA/MQTT di bawah membaca define darinya.
@@ -629,75 +630,59 @@ static void handleRoot() {
   server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
 }
 
-// Builder status untuk /api/status (tanpa alias MQTT) dan payload MQTT (dengan
-// alias). Mengembalikan false bila buffer terpotong; pemanggil harus menangani
-// kegagalan itu. Satu snprintf, satu pembentukan, tanpa operasi potong-string.
-static bool buildStatusJson(char *buf, size_t size, bool mqttExtras) {
-  // Alias MQTT disusun lebih dulu supaya snprintf utama menerima tepat satu
-  // argumen untuk %s tail (menghindari -Wformat-extra-args).
-  char aliasTail[48];
-  if (mqttExtras) {
-    snprintf(aliasTail, sizeof(aliasTail), ",\"led_red\":%s,\"led_green\":%s",
-             onOff(redOn), onOff(greenOn));
-  } else {
-    aliasTail[0] = '\0';
-  }
+// Satu-satunya tempat yang membaca global + WiFi untuk payload status;
+// serialisasi lengkapnya ada di status_json.h (dipakai juga mqtt.h).
+static_assert(BOOT_WIFI == FA_STATUS_BOOT_WIFI &&
+                  BOOT_I2C == FA_STATUS_BOOT_I2C &&
+                  BOOT_READY == FA_STATUS_BOOT_READY &&
+                  NET_CONNECTING == FA_NET_CONNECTING &&
+                  NET_STA == FA_NET_STA && NET_AP == FA_NET_AP,
+              "kode snapshot status harus sama dengan enum sketch");
+static FaStatusSnapshot captureStatus() {
+  FaStatusSnapshot s{};
+  s.sensor_raw = raw;
+  s.sensor_v = volts;
+  s.wet = wet;
+  s.alarm = alarmOn;
+  s.sensor_fault = sensorFault;
+  s.led_red = redOn;
+  s.led_green = greenOn;
+  s.buzzer = buzzerOn;
+  s.sensor_on = sensorOn;
+  s.sensor_off = sensorOff;
+  s.lcd_ok = lcdOk;
+  s.lcd_addr = lcdAddr;
+  s.uptime_s = (unsigned long)(millis() / 1000UL);
+  s.mode = mode;
+  s.delay_s = delayS;
+  s.boot_phase = (int)bootPhase;
+  s.i2c_devices = i2cDevices;
+  s.net_state = (int)netState;
+  s.ota_enabled = otaEnabled;
+  s.mqtt_enabled = mqttEnabled;
+  s.hist_len = histCount;
 #if defined(FLOODALERT_MODE_4LEVEL)
-  // VERIFIKASI: belum ada RTC/NTP; timestamp = detik sejak boot sebagai string.
-  char tsText[24];
-  snprintf(tsText, sizeof(tsText), "%lu", (unsigned long)(millis() / 1000UL));
-  char wifiSsid[64] = {0};
-  char ipText[64] = {0};
-  const char *wifiMode = "unknown";
-  int wifiRssi = 0;
+  // VERIFIKASI: belum ada RTC/NTP; timestamp status_json.h = uptime_s yang sama.
+  s.device_id = nodeId;
+  s.water_level = levelWater;
+  for (int i = 0; i < 4; ++i) s.level_active[i] = levelActive[i];
+  s.firmware = FA_VERSION;
   if (netState == NET_STA) {
-    wifiMode = "sta";
-    snprintf(wifiSsid, sizeof(wifiSsid), "%s", WiFi.SSID().c_str());
-    snprintf(ipText, sizeof(ipText), "%s", WiFi.localIP().toString().c_str());
-    wifiRssi = WiFi.RSSI();
+    snprintf(s.wifi_ssid, sizeof(s.wifi_ssid), "%s", WiFi.SSID().c_str());
+    snprintf(s.ip, sizeof(s.ip), "%s", WiFi.localIP().toString().c_str());
+    s.wifi_rssi = WiFi.RSSI();
   } else if (netState == NET_AP) {
-    wifiMode = "ap";
-    snprintf(wifiSsid, sizeof(wifiSsid), "%s", apSsid);
-    snprintf(ipText, sizeof(ipText), "%s", WiFi.softAPIP().toString().c_str());
+    snprintf(s.wifi_ssid, sizeof(s.wifi_ssid), "%s", apSsid);
+    snprintf(s.ip, sizeof(s.ip), "%s", WiFi.softAPIP().toString().c_str());
   }
 #endif
-  const int n = snprintf(buf, size,
-      "{\"sensor_raw\":%d,\"sensor_v\":%.3f,\"wet\":%s,\"alarm\":%s,"
-      "\"sensor_fault\":%s,\"led\":%s,\"buzzer\":%s,"
-      "\"sensor_on\":%d,\"sensor_off\":%d,"
-      "\"lcd\":%s,\"lcd_addr\":\"0x%02X\",\"uptime_s\":%lu,"
-      "\"mode\":\"%s\",\"delay_s\":%d,"
-      "\"boot_phase\":\"%s\",\"i2c_devices\":%d,\"wifi_state\":\"%s\","
-      "\"ota_enabled\":%s,\"mqtt_enabled\":%s,"
-      "\"hist_len\":%d"
-#if defined(FLOODALERT_MODE_4LEVEL)
-      ",\"device_id\":\"%s\",\"online\":true,\"water_level\":%d,"
-      "\"sensors\":{\"level_1\":%s,\"level_2\":%s,\"level_3\":%s,\"level_4\":%s},"
-      "\"status\":\"%s\",\"timestamp\":\"%s\","
-      "\"wifi\":{\"mode\":\"%s\",\"ssid\":\"%s\",\"rssi\":%d},"
-      "\"firmware\":\"%s\",\"ip\":\"%s\""
-#endif
-      "%s}",
-      raw, volts, onOff(wet), onOff(alarmOn), onOff(sensorFault),
-      onOff(redOn), onOff(buzzerOn), sensorOn, sensorOff,
-      onOff(lcdOk), lcdAddr, millis() / 1000UL,
-      faModeKeyFor(mode), delayS, bootKey(), i2cDevices, netKey(),
-      onOff(otaEnabled), onOff(mqttEnabled), histCount,
-#if defined(FLOODALERT_MODE_4LEVEL)
-      nodeId, levelWater,
-      onOff(levelActive[0]), onOff(levelActive[1]),
-      onOff(levelActive[2]), onOff(levelActive[3]),
-      faWaterLevelLabel(levelWater), tsText,
-      wifiMode, wifiSsid, wifiRssi, FA_VERSION, ipText,
-#endif
-      aliasTail);
-  if (n < 0 || (size_t)n >= size) return false;
-  return true;
+  return s;
 }
 
 static void handleStatus() {
   static char body[STATUS_BUF];
-  if (!buildStatusJson(body, sizeof(body), false)) {
+  FaStatusSnapshot snap = captureStatus();
+  if (!faStatusJsonRender(&snap, body, sizeof(body), false)) {
     sendHeaders();
     server.send(500, "text/plain; charset=utf-8", "Gagal menyusun status");
     return;

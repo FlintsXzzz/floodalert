@@ -122,11 +122,11 @@ test('M-16 nilai balik publish() telemetri diperiksa, tidak diabaikan', () => {
   const start = mqtt.indexOf('static void mqttLoop()');
   assert.ok(start >= 0, 'mqttLoop() tidak ditemukan');
   const fn = mqtt.slice(start);
-  // buildStatusJson call tidak diubah; hanya-publish-bila-builder-true dipertahankan.
-  assert.match(fn, /if \(buildStatusJson\(payload, sizeof\(payload\), true\)\)/);
-  const gateAt = fn.indexOf('if (buildStatusJson(payload, sizeof(payload), true))');
+  // Panggilan faStatusJsonRender dengan alias MQTT; hanya-publish-bila-render-true dipertahankan.
+  assert.match(fn, /if \(faStatusJsonRender\(&snap, payload, sizeof\(payload\), true\)\)/);
+  const gateAt = fn.indexOf('if (faStatusJsonRender(&snap, payload, sizeof(payload), true))');
   const pubAt = fn.indexOf('faMqttClient.publish(faMqttTeleTopic, payload)');
-  assert.ok(gateAt >= 0 && pubAt > gateAt, 'publish telemetri harus di dalam gerbang buildStatusJson');
+  assert.ok(gateAt >= 0 && pubAt > gateAt, 'publish telemetri harus di dalam gerbang faStatusJsonRender');
   // Sukses hanya bila publish() true; hasilnya diperiksa, tidak diabaikan.
   assert.match(fn, /if \(!faMqttClient\.publish\(faMqttTeleTopic, payload\)\)/);
   assert.doesNotMatch(fn, /^\s*faMqttClient\.publish\(faMqttTeleTopic, payload\);\s*$/m);

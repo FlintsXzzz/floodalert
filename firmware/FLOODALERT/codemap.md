@@ -16,7 +16,8 @@ opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`
 - Pemisahan murni vs glue: `logic.h` berisi helper `static inline` (tanpa
   Arduino) yang dipakai bersama oleh `FLOODALERT.ino` dan `tests/native`;
   keputusan tidak pernah diambil oleh tampilan. `mqtt.h` di-include di akhir
-  `FLOODALERT.ino`, setelah global dan `buildStatusJson` tersedia.
+  `FLOODALERT.ino`, setelah global dan `captureStatus` tersedia. Serialisasi
+  status payload ada di `status_json.h` (bebas Arduino, diuji native).
 - Jendela sampel tetap `FaSampleWindow` (5 sampel) dengan
   `faSampleWindowPush`/`faSampleWindowReady`/`faSampleWindowMedian` dan
   `faMedian5`; `raw` hanya diperbarui setelah jendela penuh. Polaritas bisa
@@ -120,8 +121,9 @@ opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`
   `/api/export` (CSV). Tidak ada pengukuran daya/energi di firmware.
 - Web: `WebServer server(80)` dengan rute `/`, `/api/status`, `/api/config`,
   `/api/override`, `/api/history`, `/api/export`, `/chart`.
-  `buildStatusJson` menyusun 20 kunci (termasuk `sensor_fault`) untuk
-  `/api/status`, plus alias `led_red`/`led_green` saat dipakai MQTT.
+  `faStatusJsonRender` di `status_json.h` menyusun 20 kunci (termasuk
+  `sensor_fault`) untuk `/api/status` dari snapshot `captureStatus()`, plus
+  alias `led_red`/`led_green` saat dipakai MQTT.
   `/api/config` hanya memutasi lewat POST (405 "Metode harus POST");
   `/api/override` juga POST-only. Enrolmen token lewat POST `/` dengan arg `t`,
   menetapkan cookie `floodalert_auth` HttpOnly SameSite=Strict. Origin yang
@@ -135,7 +137,7 @@ opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`
   memasang LWT "offline"/"online", kredensial `FLOODALERT_MQTT_USER` +
   `FLOODALERT_MQTT_PASS` keduanya-atau-tidak, `faMqttAnnounce()` mengirim
   7 entitas discovery dari `faMqttEntities()` secara retained, lalu telemetry
-  `buildStatusJson(..., true)` tiap `FA_MQTT_PUBLISH_MS` = 2000 UL. Backoff
+  `faStatusJsonRender(..., true)` tiap `FA_MQTT_PUBLISH_MS` = 2000 UL. Backoff
   `faMqttNextBackoffMs` dibatasi `FA_MQTT_BACKOFF_CAP_MS`. TLS opsional
   `FLOODALERT_MQTT_TLS` (`WiFiClientSecure`, CA wajib `FLOODALERT_MQTT_CA_CERT`,
   `setCACert`, tanpa bypass CA/`setInsecure`; default port 1883, TLS 8883,

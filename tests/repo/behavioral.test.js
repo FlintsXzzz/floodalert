@@ -95,22 +95,8 @@ test('MQTT timeout memakai milidetik (F-05)', () => {
   assert.doesNotMatch(mqtt, /setTimeout\(2\)/);
 });
 
-test('format status JSON seimbang tanpa kurung ganda (F-04)', () => {
-  const start = ino.indexOf('static bool buildStatusJson(');
-  const end = ino.indexOf('static void handleStatus(', start);
-  const body = ino.slice(start, end);
-  const literals = [...body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
-  const joined = literals.join('');
-  assert.ok(!joined.includes('}}'), 'tidak boleh ada kurung tutup ganda');
-  assert.ok(!joined.includes('{{'), 'tidak boleh ada kurung buka ganda');
-  // Tiga objek bersarang: status utama, "sensors" dan "wifi" (mode 4-level).
-  assert.equal((joined.match(/\{/g) || []).length, 3, 'tepat tiga kurung buka');
-  assert.equal((joined.match(/\}/g) || []).length, 3, 'tepat tiga kurung tutup');
-  const alias = body.match(/snprintf\(aliasTail[\s\S]*?\);/)[0];
-  assert.ok(!alias.includes('}'), 'alias tail tidak boleh menambah kurung');
-  assert.match(body, /,\\"led_red\\":%s,\\"led_green\\":%s/);
-  assert.match(body, /%s}/); // bentuk main: ...hist_len":%d%s}
-});
+// Format status JSON (keseimbangan kurung, alias, urutan kunci) kini ditegakkan
+// oleh golden byte-exact native di tes status_json — lihat firmware.test.js.
 
 test('CI menguji jalur secrets.h (F-14)', () => {
   assert.match(ci, /secrets-matrix/);
@@ -269,6 +255,6 @@ test('token tidak pernah diekspos ke LCD atau Serial', () => {
   const setup = ino.slice(ino.indexOf('void setup()'));
   assert.doesNotMatch(setup, /Serial\.[^\n]*tokenValue/);
   assert.doesNotMatch(setup, /Serial\.[^\n]*apPass/, 'sandi AP hanya boleh dicetak di startAccessPoint()');
-  const status = ino.slice(ino.indexOf('static bool buildStatusJson('), ino.indexOf('static void handleStatus('));
+  const status = read('firmware/FLOODALERT/status_json.h');
   assert.doesNotMatch(status, /tokenValue|token/);
 });

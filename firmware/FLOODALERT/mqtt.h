@@ -176,9 +176,10 @@ static void mqttLoop() {
     faMqttLastPublishMs = now;
     static char payload[1400];
     int failures = 0;
-    // Sukses telemetri hanya bila buildStatusJson(...) true DAN publish(...) true;
-    // kegagalan publish dilaporkan, tidak senyap (M-16). buildStatusJson tidak diubah.
-    if (buildStatusJson(payload, sizeof(payload), true)) {
+    // Sukses telemetri hanya bila faStatusJsonRender(...) true DAN publish(...)
+    // true; kegagalan publish dilaporkan, tidak senyap (M-16).
+    FaStatusSnapshot snap = captureStatus();
+    if (faStatusJsonRender(&snap, payload, sizeof(payload), true)) {
       if (!faMqttClient.publish(faMqttTeleTopic, payload)) ++failures;
     }
     if (failures > 0) Serial.println("MQTT: gagal mengirim telemetri");
