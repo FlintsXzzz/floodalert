@@ -84,6 +84,33 @@ static inline bool faDebUpdate(FaDebouncer *d, bool raw) {
   return d->stable;
 }
 
+// Jendela pulsa untuk sadapan yang berkedip sendiri (mis. LED strobo):
+// setelah sampel aktif pertama, kanal dianggap aktif selama `windowMs`
+// sejak sampel aktif terakhir. Selisih memakai pengurangan unsigned sehingga
+// aman saat waktu bergulung (wrap millis()).
+static const unsigned long FA_PULSE_WINDOW_MS = 1000UL;
+
+struct FaPulseWindow {
+  bool seen;
+  unsigned long lastActiveMs;
+};
+
+static inline void faPulseInit(FaPulseWindow *w) {
+  if (w == nullptr) return;
+  w->seen = false;
+  w->lastActiveMs = 0UL;
+}
+
+static inline bool faPulseUpdate(FaPulseWindow *w, bool active, unsigned long nowMs, unsigned long windowMs) {
+  if (w == nullptr) return false;
+  if (active) {
+    w->seen = true;
+    w->lastActiveMs = nowMs;
+  }
+  if (!w->seen) return false;
+  return (nowMs - w->lastActiveMs) <= windowMs;  // unsigned, wrap-safe
+}
+
 // Cari tingkat tertinggi yang aktif; indeks 3 = BAHAYA ... indeks 0 = NORMAL.
 // Tidak ada saluran aktif -> NORMAL.
 static inline int faHighestActiveLevel(const bool active[4]) {
@@ -126,6 +153,17 @@ static inline bool faLevelFault(const bool active[4]) {
     }
   }
   return false;
+}
+
+// Semua saluran aktif sekaligus: VERIFIKASI — dicurigai sadapan mengambang
+// (mis. sakelar catu papan indikator OFF) atau air nyata mencapai L4;
+// pola ini tidak membuktikan keduanya. Bedakan lewat pengukuran (§7).
+static inline bool faAllActiveFault(const bool active[4]) {
+  if (active == nullptr) return false;
+  for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
+    if (!active[i]) return false;
+  }
+  return true;
 }
 
 // Nama tampilan tingkat (huruf besar); nilai tidak dikenal -> "NORMAL".

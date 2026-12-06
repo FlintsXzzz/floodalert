@@ -290,6 +290,54 @@ void test_fa4_level_bar_sized_buffer(void) {
   faLevelBar(nullptr, 8, 2);  // tanpa efek, tidak crash
 }
 
+void test_fa4_all_active_fault(void) {
+  // Semua aktif = fault tersendiri, beda dari faLevelFault (celah) yang tetap false.
+  bool all[4] = {true, true, true, true};
+  TEST_ASSERT_TRUE(faAllActiveFault(all));
+  TEST_ASSERT_FALSE(faLevelFault(all));  // perbedaan sengaja dikunci di sini
+
+  // Tiga dari empat aktif (satu saluran kering) bukan pola semua-aktif.
+  bool missing1[4] = {false, true, true, true};
+  bool missing2[4] = {true, false, true, true};
+  bool missing3[4] = {true, true, false, true};
+  bool missing4[4] = {true, true, true, false};
+  TEST_ASSERT_FALSE(faAllActiveFault(missing1));
+  TEST_ASSERT_FALSE(faAllActiveFault(missing2));
+  TEST_ASSERT_FALSE(faAllActiveFault(missing3));
+  TEST_ASSERT_FALSE(faAllActiveFault(missing4));
+
+  bool none[4] = {false, false, false, false};
+  TEST_ASSERT_FALSE(faAllActiveFault(none));
+  TEST_ASSERT_FALSE(faAllActiveFault(nullptr));  // tanpa crash
+}
+
+void test_fa4_pulse_window(void) {
+  FaPulseWindow w;
+  faPulseInit(&w);
+  TEST_ASSERT_FALSE(w.seen);
+
+  // Sebelum sampel aktif pertama, tidak ada yang dianggap aktif.
+  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 0UL, 1000UL));
+  TEST_ASSERT_TRUE(faPulseUpdate(&w, true, 100UL, 1000UL));
+  TEST_ASSERT_TRUE(faPulseUpdate(&w, false, 500UL, 1000UL));
+  // Tepat di batas jendela masih aktif; satu ms setelahnya tidak.
+  TEST_ASSERT_TRUE(faPulseUpdate(&w, false, 1100UL, 1000UL));
+  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 1101UL, 1000UL));
+  // Sampel aktif baru menggeser jendela.
+  TEST_ASSERT_TRUE(faPulseUpdate(&w, true, 2000UL, 1000UL));
+  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 3001UL, 1000UL));
+
+  // Jendela nol: hanya sampel aktif itu sendiri yang berlaku.
+  FaPulseWindow zero;
+  faPulseInit(&zero);
+  TEST_ASSERT_TRUE(faPulseUpdate(&zero, true, 5000UL, 0UL));
+  TEST_ASSERT_FALSE(faPulseUpdate(&zero, false, 5001UL, 0UL));
+
+  // Window null -> false tanpa crash (update maupun init).
+  TEST_ASSERT_FALSE(faPulseUpdate(nullptr, true, 0UL, 1000UL));
+  faPulseInit(nullptr);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa4_level_key);
@@ -305,5 +353,7 @@ int main() {
   RUN_TEST(test_fa4_fault_gap_all_combos);
   RUN_TEST(test_fa4_water_level_from_active_and_label);
   RUN_TEST(test_fa4_level_bar_sized_buffer);
+  RUN_TEST(test_fa4_all_active_fault);
+  RUN_TEST(test_fa4_pulse_window);
   return UNITY_END();
 }
