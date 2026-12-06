@@ -44,6 +44,67 @@ test('peta pin ESP32 sesuai kontrak', () => {
   }
 });
 
+test('peta GPIO level firmware dan dashboard sama', () => {
+  const sampling = read('firmware/FLOODALERT/level_sampling.h');
+  const firmwarePins = [1, 2, 3, 4].map((n) => {
+    const m = sampling.match(new RegExp(`PIN_LEVEL${n} = (\\d+);`));
+    assert.ok(m, `PIN_LEVEL${n} tidak ditemukan di level_sampling.h`);
+    return Number(m[1]);
+  });
+  const strobeAlias = sampling.match(/PIN_LEVEL_STROBE = PIN_LEVEL(\d);/);
+  assert.ok(strobeAlias, 'PIN_LEVEL_STROBE harus alias ke pin level strobo');
+  const strobePin = firmwarePins[Number(strobeAlias[1]) - 1];
+  assert.ok(firmwarePins.includes(strobePin), 'pin strobo harus salah satu pin level');
+  assert.deepEqual(firmwarePins, [32, 33, 34, 35]);
+  assert.equal(strobePin, 34, 'pin strobo harus GPIO34 (calibration §7)');
+  assert.match(sampling, /VERIFIKASI:/,
+    'marker VERIFIKASI level_sampling.h hilang — polaritas/titik sadap belum terukur (calibration §7)');
+  assert.match(read('dashboard/src/domain/levels.ts'), /VERIFIKASI:/,
+    'marker VERIFIKASI levels.ts hilang — urutan wiring belum terukur (calibration §7)');
+  assert.equal(new Set(firmwarePins).size, 4, 'pin level harus unik');
+  assert.match(sampling, /LEVEL_PINS\[FA_LEVEL_COUNT\] = \{PIN_LEVEL1, PIN_LEVEL2, PIN_LEVEL3, PIN_LEVEL4\};/);
+  assert.doesNotMatch(sampling, /int pin;/, 'LevelChannel tidak boleh menyimpan salinan pin');
+  // Baca/filter/bridge sampleLevels(): polaritas cfg, sumber waktu millis(),
+  // dan assignment bridge ke global dikunci tekstual. Membalik cfg atau
+  // memakai waktu konstan harus gagal di sini, bukan lolos ke build gated.
+  assert.equal((sampling.match(/\{\{true\}, \{\}\}/g) || []).length, 4,
+    'cfg semua kanal harus {true} (invert aktif-LOW sampai §7 terbukti)');
+  assert.match(sampling, /faInputActive\(digitalRead\(LEVEL_PINS\[i\]\) == HIGH, &levelChannels\[i\]\.cfg\)/);
+  assert.match(sampling, /faLevelFilterUpdate\(&levelChannels\[i\]\.filter, act, millis\(\)\)/);
+  assert.match(sampling, /sensorFault = faLevelFault\(&levelActive\);/);
+  assert.match(sampling, /wet = levelStatus != FA_NORMAL;/);
+  assert.match(sampling, /alarmOn = \(levelStatus == FA_BAHAYA\) \|\| mode == FA_MODE_TEST;/);
+  assert.match(sampling, /if \(LEVEL_PINS\[i\] == PIN_LEVEL_STROBE\) \{\s*\n\s*faLevelFilterInitPulse\(&ch\.filter, FA_PULSE_WINDOW_MS\);/,
+    'kanal strobo harus memakai faLevelFilterInitPulse');
+  assert.match(sampling, /\} else \{\s*\n\s*faLevelFilterInitDebounced\(&ch\.filter, LEVEL_DEBOUNCE_NEED\);/,
+    'kanal non-strobo harus memakai faLevelFilterInitDebounced');
+  const includeAt = ino.indexOf('#include "level_sampling.h"');
+  assert.ok(includeAt >= 0, 'include level_sampling.h tidak ditemukan');
+  for (const marker of [
+    'static const unsigned int LEVEL_DEBOUNCE_NEED = 3u;',
+    'static int mode = FA_MODE_AUTO;',
+    'static bool sensorFault = true;',
+    'static bool wet = false;',
+    'static bool alarmOn = false;',
+    'static bool redOn = false;',
+    'static bool greenOn = false;',
+    'static bool levelActive[FA_LEVEL_COUNT]',
+    'static int levelWater = 0;',
+    'static int levelStatus = FA_NORMAL;',
+  ]) {
+    const at = ino.indexOf(marker);
+    assert.ok(at >= 0 && at < includeAt, `urutan include salah: "${marker}" harus sebelum level_sampling.h`);
+  }
+
+  const levels = read('dashboard/src/domain/levels.ts');
+  const body = levels.match(/const CHANNEL_GPIO[^=]*= \{([^}]+)\}/);
+  assert.ok(body, 'CHANNEL_GPIO tidak ditemukan di levels.ts');
+  const dashboardPairs = [...body[1].matchAll(/(\d+)\s*:\s*(\d+)/g)]
+    .map((m) => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(dashboardPairs, firmwarePins.map((pin, idx) => [idx + 1, pin]),
+    'CHANNEL_GPIO dashboard harus sama dengan LEVEL_PINS firmware per kanal');
+});
+
 test('/api/status memancarkan 35 kunci unik (termasuk kunci 4-level)', () => {
   assert.equal(EXPECTED_KEYS.length, 35);
   assert.deepEqual(statusKeys(ino), [...EXPECTED_KEYS].sort());

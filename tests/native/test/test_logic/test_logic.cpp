@@ -513,6 +513,7 @@ void test_fa_valid_ota_pass(void) {
   TEST_ASSERT_FALSE(faValidOtaPass("abcdef123456"));  // 2 kelas
   TEST_ASSERT_FALSE(faValidOtaPass("Abcdef12345"));   // 11 karakter
   TEST_ASSERT_FALSE(faValidOtaPass("aaaaaaaaaaaaaaa"));
+  TEST_ASSERT_FALSE(faValidOtaPass("Ab1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"));
   TEST_ASSERT_FALSE(faValidOtaPass(nullptr));
 }
 
@@ -547,6 +548,16 @@ void test_fa_auth_helpers(void) {
   TEST_ASSERT_FALSE(faValidCookieValue("0123456789", 5));  // overlong -> reject
   TEST_ASSERT_TRUE(faFindCookieValue("floodalert_auth=aabbccddeeff", "floodalert_auth", out, sizeof(out)));
   TEST_ASSERT_EQUAL_STRING("aabbccddeeff", out);
+  // Kunci lain (termasuk yang panjangnya sama tetapi beda isi) dilewati;
+  // pencarian lanjut ke cookie berikutnya, bukan berhenti/menyesatkan.
+  TEST_ASSERT_TRUE(faFindCookieValue("other=zz; floodalert_auth=aabbcc", "floodalert_auth", out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING("aabbcc", out);
+  TEST_ASSERT_TRUE(faFindCookieValue("floodalert_autx=zz; floodalert_auth=aabbcc", "floodalert_auth", out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING("aabbcc", out);
+  TEST_ASSERT_FALSE(faFindCookieValue("other=zz; another=yy", "floodalert_auth", out, sizeof(out)));
+  TEST_ASSERT_FALSE(faFindCookieValue("floodalert_auth=aabbcc", "", out, sizeof(out)));
+  TEST_ASSERT_FALSE(faFindCookieValue(nullptr, "floodalert_auth", out, sizeof(out)));
+  TEST_ASSERT_FALSE(faFindCookieValue("floodalert_auth=aabbcc", "floodalert_auth", nullptr, sizeof(out)));
 }
 
 // --- mode helpers --------------------------------------------------------
@@ -654,6 +665,24 @@ void test_fa_mqtt_contract(void) {
   const size_t cfgSensorLen = faBuildDiscoveryConfig(&e[sensorRawIdx], "ab12cd", cfgSensor, sizeof(cfgSensor));
   TEST_ASSERT_TRUE(cfgSensorLen > 0);
   TEST_ASSERT_NULL(strstr(cfgSensor, "payload_on"));
+
+  // Kind topik tak dikenal ditolak, bukan diam-diam menjadi topik state.
+  TEST_ASSERT_FALSE(faMqttTopic((FaMqttTopicKind)99, "ab12cd", "alarm", "binary_sensor", out, sizeof(out)));
+
+  // Buffer yang muat sampai sebelum unit_of_measurement tetapi terpotong
+  // di tengah field unit harus gagal total (0), bukan panjang parsial.
+  size_t sensorVIdx = 0;
+  for (size_t i = 0; i < count; ++i) {
+    if (e[i].id && strcmp(e[i].id, "sensor_v") == 0) sensorVIdx = i;
+  }
+  FaMqttEntity noUnit = e[sensorVIdx];
+  noUnit.unit = nullptr;
+  char cfgNoUnit[1024];
+  const size_t lenNoUnit = faBuildDiscoveryConfig(&noUnit, "ab12cd", cfgNoUnit, sizeof(cfgNoUnit));
+  TEST_ASSERT_TRUE(lenNoUnit > 0);
+  TEST_ASSERT_NOT_NULL(strstr(cfgNoUnit, "sensor_v"));
+  char cfgTrunc[1024];
+  TEST_ASSERT_EQUAL_size_t(0u, faBuildDiscoveryConfig(&e[sensorVIdx], "ab12cd", cfgTrunc, lenNoUnit + 1));
 }
 
 static void test_fa_origin_allowed() {
@@ -674,6 +703,10 @@ static void test_fa_origin_allowed() {
   TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:65536", "192.168.1.1"));
   TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:0", "192.168.1.1"));
   TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:000080", "192.168.1.1"));
+  // Origin hanya scheme+authority: query/fragment dan port ganda ditolak.
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1?mode=test", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1#frag", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:80:90", "192.168.1.1"));
 }
 
 static void test_fa_port_security() {
@@ -689,10 +722,11 @@ static void test_fa_port_security() {
   TEST_ASSERT_FALSE(faParsePort("", 0, &port));
   TEST_ASSERT_FALSE(faParsePort("0", 1, &port));
   TEST_ASSERT_FALSE(faParsePort(nullptr, 3, &port));
-  // Wrapper must fall back on any invalid port.
+  TEST_ASSERT_FALSE(faParsePort("80", 2, nullptr));
   TEST_ASSERT_EQUAL_UINT(80u, faPortNumber("abc", 3, 80u));
   TEST_ASSERT_EQUAL_UINT(80u, faPortNumber(nullptr, 0, 80u));
   TEST_ASSERT_EQUAL_UINT(443u, faPortNumber("65536", 5, 443u));
+  TEST_ASSERT_EQUAL_UINT(8080u, faPortNumber("8080", 4, 80u));
 }
 
 static void test_fa_token_and_ap_policy() {
@@ -701,6 +735,8 @@ static void test_fa_token_and_ap_policy() {
   TEST_ASSERT_FALSE(faValidConfiguredToken(""));
   TEST_ASSERT_FALSE(faValidConfiguredToken(nullptr));
   TEST_ASSERT_FALSE(faValidConfiguredToken("0123456789abcdef0123456789abcde!"));
+  // '_' '-' '.' adalah karakter cookie-safe yang diizinkan (>=32 karakter).
+  TEST_ASSERT_TRUE(faValidConfiguredToken("abcd_efgh-ijkl.mnopqrstuvwxYZ0123456789"));
   TEST_ASSERT_TRUE(faValidApPass("Rand0mAP!Pass"));
   TEST_ASSERT_FALSE(faValidApPass("short"));
   TEST_ASSERT_FALSE(faValidApPass("aaaaaaaaaa"));
@@ -712,6 +748,8 @@ static void test_fa_token_and_ap_policy() {
   TEST_ASSERT_EQUAL_STRING("000102030405060708090a0b0c0d0e0f", hex);
   char tiny[4];
   TEST_ASSERT_FALSE(faBytesToHex(bytes, sizeof(bytes), tiny, sizeof(tiny)));
+  TEST_ASSERT_FALSE(faBytesToHex(nullptr, sizeof(bytes), hex, sizeof(hex)));
+  TEST_ASSERT_FALSE(faBytesToHex(bytes, sizeof(bytes), nullptr, sizeof(hex)));
 }
 
 static void test_fa_appendf_sentinel() {
@@ -830,6 +868,8 @@ void test_fa_lcd_ascii_art_geometry(void) {
   TEST_ASSERT_NOT_NULL(strstr(faLcdArtRow(FA_ART_WORDMARK, 0, 1), "/"));
   // Baris di luar 0..3 tidak menghasilkan data.
   TEST_ASSERT_EQUAL_INT(0, strlen(faLcdArtRow(FA_ART_WORDMARK, 0, 4)));
+  // Varian seni tak dikenal juga tidak menghasilkan data (bukan varian lain).
+  TEST_ASSERT_EQUAL_INT(0, strlen(faLcdArtRow((FaLcdArt)99, 0, 0)));
 }
 
 void test_fa_lcd_progress_uses_real_steps(void) {

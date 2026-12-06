@@ -6,7 +6,7 @@
 // GPIO25 = buzzer (polaritas aktif harus diverifikasi), GPIO21/22 = I2C LCD.
 // Gunakan satu sumber 5 V teratur; USB, 5 V dan 3V3 tidak boleh bersamaan.
 // Mode 4-level hanya dengan flag build -DFLOODALERT_MODE_4LEVEL; ESP32 hanya membaca level, LED level digerakkan rangkaian transistor papan;
-// titik sadap/polaritas/tegangan lihat konstanta PIN_LEVEL* (VERIFIKASI).
+// titik sadap/polaritas/tegangan lihat level_sampling.h (VERIFIKASI).
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -99,29 +99,6 @@ static const int PIN_LED_GREEN = 27;
 static const int PIN_BUZZER = 25;
 static const int PIN_SDA = 21;
 static const int PIN_SCL = 22;
-
-#if defined(FLOODALERT_MODE_4LEVEL)
-// VERIFIKASI: sadapan sinyal diasumsikan dari kolektor transistor papan indikator
-// (bukan elektroda/basis). Tegangan di GPIO wajib <= 3,3 V saat kering maupun basah;
-// bila lebih, wajib pembagi tegangan sebelum pin. COM sensor dan pull eksternal
-// GPIO34/35 (input-only, tanpa pull internal) belum terukur.
-static const int PIN_LEVEL1 = 32;  // L1
-static const int PIN_LEVEL2 = 33;  // L2
-static const int PIN_LEVEL3 = 34;  // L3 (ADC GPIO34 nonaktif di mode ini)
-static const int PIN_LEVEL4 = 35;  // L4
-// VERIFIKASI: urutan/warna wiring nyata belum terkonfirmasi. Warna di sini
-// (merah=GPIO33, hijau=GPIO32, kuning=GPIO35, strobo=GPIO34) bertentangan
-// dengan tabel §7.1 docs/calibration.md (L2 kuning GPIO33, L4 merah GPIO35);
-// jangan pilih salah satu sampai diukur (§7). Titik sink remap: (1) PIN_LEVEL*/
-// LEVEL_PINS di firmware ini, (2) CHANNEL_GPIO di dashboard/src/domain/levels.ts;
-// strobo mengikuti GPIO34 otomatis lewat derivasi, bukan indeks hardcoded.
-static const int LEVEL_PINS[FA_LEVEL_COUNT] = {PIN_LEVEL1, PIN_LEVEL2, PIN_LEVEL3, PIN_LEVEL4};
-// Fallback/default indeks strobo bila GPIO34 tidak ada di LEVEL_PINS;
-// bukan sumber sinkronisasi (sink nyata: derivasi pin 34 oleh levelStrobeIndex()).
-// VERIFIKASI: GPIO34 = LED strobo berkedip sendiri; kanal itu memakai
-// jendela pulsa, bukan debounce biasa.
-static const int LEVEL_STROBE_INDEX = 2;
-#endif
 
 static const uint8_t LCD_ADDR_PRIMARY = 0x27;
 static const uint8_t LCD_ADDR_ALT = 0x3F;
@@ -216,19 +193,15 @@ static FaSampleWindow adcWindow;
 
 #if defined(FLOODALERT_MODE_4LEVEL)
 // Mode 4-level: empat input digital dibaca tiap 50 ms tanpa mengubah jalur ADC
-// satu-level yang tetap dipakai bila flag tidak didefinisikan.
-static FaDebouncer levelDeb[FA_LEVEL_COUNT];
-static FaPulseWindow levelPulse;
-// VERIFIKASI: sadapan kolektor aktif-LOW menurut asumsi brief; ukur tegangan
-// kering/basah sebelum produksi, wajib pembagi bila >3,3 V.
-static FaInputConfig levelCfg[FA_LEVEL_COUNT] = {{true}, {true}, {true}, {true}};
-static FaLevelHysteresis levelHyst;
+// satu-level yang tetap dipakai bila flag tidak didefinisikan. State filter
+// per kanal dan histeresis level tinggal di level_sampling.h.
 static bool levelActive[FA_LEVEL_COUNT] = {false, false, false, false};
 static int levelWater = 0;
 static unsigned long lastLevelMs = 0;
-static bool levelReady = false;
 static int levelStatus = FA_NORMAL;
 #endif
+
+#include "level_sampling.h"
 
 // State layar LCD. Hanya memengaruhi tampilan; alarm tetap dari faOutputPolicy.
 typedef FaLcdState LcdUiState;
@@ -980,56 +953,6 @@ static void sampleSensor() {
   digitalWrite(PIN_BUZZER, buzzerOn ? HIGH : LOW);
 }
 #endif  // !FLOODALERT_MODE_4LEVEL
-
-#if defined(FLOODALERT_MODE_4LEVEL)
-// Cari indeks GPIO34 di LEVEL_PINS agar strobo mengikuti pin tersebut otomatis
-// saat peta level di-remap; pakai fallback bila 34 tidak ditemukan.
-static int levelStrobeIndex() {
-  for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
-    if (LEVEL_PINS[i] == 34) return i;
-  }
-  return LEVEL_STROBE_INDEX;
-}
-
-// Empat input digital dibaca, di-debounce, lalu histeresis level menahan flap.
-// LED level digerakkan transistor papan (ESP32 tidak drive): GPIO26/27 tidak
-// disentuh di mode ini. Latch delay-off ADC tidak dipakai.
-static void sampleLevels() {
-  if (!levelReady) {
-    for (int i = 0; i < 4; ++i) {
-      faDebInit(&levelDeb[i], false, LEVEL_DEBOUNCE_NEED);
-    }
-    faPulseInit(&levelPulse);
-    faLevelHystInit(&levelHyst, FA_NORMAL);
-    levelReady = true;
-  }
-
-  for (int i = 0; i < 4; ++i) {
-    const bool act = faInputActive(digitalRead(LEVEL_PINS[i]) == HIGH, &levelCfg[i]);
-    // Strobo berkedip sendiri: jendela pulsa, bukan debounce sampel berturut.
-    if (i == levelStrobeIndex()) {
-      levelActive[i] = faPulseUpdate(&levelPulse, act, millis(), FA_PULSE_WINDOW_MS);
-    } else {
-      levelActive[i] = faDebUpdate(&levelDeb[i], act);
-    }
-  }
-  levelStatus = faLevelHystUpdate(&levelHyst, faStatusLevel(levelActive), 1, 2);
-  levelWater = faHighestWetElectrode(levelActive);
-
-  // Jembatan ke variabel global yang dipakai status, LCD dan MQTT.
-  // Semua-aktif TIDAK dimasukkan ke sensorFault: air nyata mencapai L4
-  // memang pola semua-aktif dan wajib terbaca BAHAYA tanpa fault.
-  // faAllActiveFault tetap didokumentasikan untuk diskriminator mendatang
-  // (sakelar papan OFF/sadapan mengambang vs L4 nyata) setelah ukur §7.
-  sensorFault = faLevelFault(levelActive);
-  wet = levelStatus != FA_NORMAL;
-  alarmOn = (levelStatus == FA_BAHAYA) || mode == FA_MODE_TEST;
-  redOn = false;
-  greenOn = false;
-  // GPIO25 tidak di-drive (buzzer hardware papan); buzzerOn tetap false,
-  // sehingga field "buzzer" pada status jujur melaporkan keluaran ESP32.
-}
-#endif  // FLOODALERT_MODE_4LEVEL
 
 // Mencatat satu sampel sensor ke ring buffer riwayat. Tidak ada pengukuran
 // daya/energi: nilainya hanya tegangan dan status basah dari ADC.

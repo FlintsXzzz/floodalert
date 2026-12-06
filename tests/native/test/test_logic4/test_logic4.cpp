@@ -1,6 +1,7 @@
 // Host tests for the pure 4-level FLOODALERT logic in firmware/FLOODALERT/logic4.h.
 // No hardware: these run with `pio test -d tests/native -e native`.
 #include <unity.h>
+#include <limits.h>
 #include "logic4.h"
 
 void test_fa4_level_key(void) {
@@ -26,7 +27,7 @@ void test_fa4_highest_active_level_all_combos(void) {
         break;
       }
     }
-    TEST_ASSERT_EQUAL_INT(expected, faHighestActiveLevel(active));
+    TEST_ASSERT_EQUAL_INT(expected, faHighestActiveLevel(&active));
   }
 }
 
@@ -74,6 +75,9 @@ void test_fa4_debouncer_stability(void) {
   TEST_ASSERT_TRUE(faDebUpdate(&d3, true));   // stabil TRUE
   TEST_ASSERT_TRUE(faDebUpdate(&d3, false));  // kandidat balik, belum konfirmasi
   TEST_ASSERT_FALSE(faDebUpdate(&d3, false)); // konfirmasi FALSE
+
+  faDebInit(nullptr, false, 2); // tanpa crash
+  TEST_ASSERT_FALSE(faDebUpdate(nullptr, true));
 }
 
 void test_fa4_level_hysteresis(void) {
@@ -88,6 +92,19 @@ void test_fa4_level_hysteresis(void) {
   // Turun ke NORMAL butuh `downNeed` poll stabil; satu sampel tidak cukup -> tidak flap.
   TEST_ASSERT_EQUAL_INT(FA_SIAGA, faLevelHystUpdate(&h, FA_NORMAL, 2, 2)); // belum cukup turun
   TEST_ASSERT_EQUAL_INT(FA_NORMAL, faLevelHystUpdate(&h, FA_NORMAL, 2, 2)); // terkonfirmasi
+
+  // Target sama dengan current mereset kandidat parsial: satu poll SIAGA,
+  // lalu NORMAL (=current) harus membatalkan hitungan, sehingga konfirmasi
+  // berikut tetap butuh dua poll penuh (bukan satu dari sisa hitungan lama).
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faLevelHystUpdate(&h, FA_SIAGA, 2, 2));
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faLevelHystUpdate(&h, FA_NORMAL, 2, 2));
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, h.candidate);
+  TEST_ASSERT_FALSE(h.seen > 0);
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faLevelHystUpdate(&h, FA_SIAGA, 2, 2));
+  TEST_ASSERT_EQUAL_INT(FA_SIAGA, faLevelHystUpdate(&h, FA_SIAGA, 2, 2));
+
+  faLevelHystInit(nullptr, FA_NORMAL); // tanpa crash
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faLevelHystUpdate(nullptr, FA_BAHAYA, 1, 1));
 }
 
 void test_fa4_alarm_outputs(void) {
@@ -137,29 +154,29 @@ void test_fa4_valid_level_and_debounce_need(void) {
 void test_fa4_highest_wet_electrode_and_status_level(void) {
   // Urutan elektroda: active[0]=L1 (terendah) ... active[3]=L4 (tertinggi).
   bool none[4] = {false, false, false, false};
-  TEST_ASSERT_EQUAL_INT(0, faHighestWetElectrode(none));
-  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faStatusLevel(none));
+  TEST_ASSERT_EQUAL_INT(0, faHighestWetElectrode(&none));
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faStatusLevel(&none));
 
   bool l1[4] = {true, false, false, false};
-  TEST_ASSERT_EQUAL_INT(1, faHighestWetElectrode(l1));
-  TEST_ASSERT_EQUAL_INT(FA_WASPADA, faStatusLevel(l1));
+  TEST_ASSERT_EQUAL_INT(1, faHighestWetElectrode(&l1));
+  TEST_ASSERT_EQUAL_INT(FA_WASPADA, faStatusLevel(&l1));
 
   // level_1 + level_2 basah (level_3/4 kering) -> water_level 2, SIAGA.
   bool l12[4] = {true, true, false, false};
-  TEST_ASSERT_EQUAL_INT(2, faHighestWetElectrode(l12));
-  TEST_ASSERT_EQUAL_INT(FA_SIAGA, faStatusLevel(l12));
+  TEST_ASSERT_EQUAL_INT(2, faHighestWetElectrode(&l12));
+  TEST_ASSERT_EQUAL_INT(FA_SIAGA, faStatusLevel(&l12));
 
   bool l123[4] = {true, true, true, false};
-  TEST_ASSERT_EQUAL_INT(3, faHighestWetElectrode(l123));
-  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(l123));
+  TEST_ASSERT_EQUAL_INT(3, faHighestWetElectrode(&l123));
+  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(&l123));
 
   bool all[4] = {true, true, true, true};
-  TEST_ASSERT_EQUAL_INT(4, faHighestWetElectrode(all));
-  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(all));
+  TEST_ASSERT_EQUAL_INT(4, faHighestWetElectrode(&all));
+  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(&all));
 
   bool l4only[4] = {false, false, false, true};
-  TEST_ASSERT_EQUAL_INT(4, faHighestWetElectrode(l4only));
-  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(l4only));
+  TEST_ASSERT_EQUAL_INT(4, faHighestWetElectrode(&l4only));
+  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faStatusLevel(&l4only));
 
   TEST_ASSERT_EQUAL_INT(0, faHighestWetElectrode(nullptr));
   TEST_ASSERT_EQUAL_INT(FA_NORMAL, faStatusLevel(nullptr));
@@ -168,28 +185,28 @@ void test_fa4_highest_wet_electrode_and_status_level(void) {
 void test_fa4_level_fault_gap(void) {
   // Celah = elektroda kering di bawah elektroda basah (basah di atas kering).
   bool none[4] = {false, false, false, false};
-  TEST_ASSERT_FALSE(faLevelFault(none));
+  TEST_ASSERT_FALSE(faLevelFault(&none));
 
   bool l1[4] = {true, false, false, false};
-  TEST_ASSERT_FALSE(faLevelFault(l1));
+  TEST_ASSERT_FALSE(faLevelFault(&l1));
 
   bool l12[4] = {true, true, false, false};
-  TEST_ASSERT_FALSE(faLevelFault(l12));
+  TEST_ASSERT_FALSE(faLevelFault(&l12));
 
   bool all[4] = {true, true, true, true};
-  TEST_ASSERT_FALSE(faLevelFault(all));
+  TEST_ASSERT_FALSE(faLevelFault(&all));
 
   bool gap1[4] = {false, true, false, false};
-  TEST_ASSERT_TRUE(faLevelFault(gap1));
+  TEST_ASSERT_TRUE(faLevelFault(&gap1));
 
   bool gap2[4] = {true, false, true, false};
-  TEST_ASSERT_TRUE(faLevelFault(gap2));
+  TEST_ASSERT_TRUE(faLevelFault(&gap2));
 
   bool gap3[4] = {false, false, false, true};
-  TEST_ASSERT_TRUE(faLevelFault(gap3));
+  TEST_ASSERT_TRUE(faLevelFault(&gap3));
 
   bool gap4[4] = {true, true, false, true};
-  TEST_ASSERT_TRUE(faLevelFault(gap4));
+  TEST_ASSERT_TRUE(faLevelFault(&gap4));
 
   TEST_ASSERT_FALSE(faLevelFault(nullptr));
 }
@@ -238,13 +255,13 @@ void test_fa4_fault_gap_all_combos(void) {
         expected = true;
       }
     }
-    TEST_ASSERT_EQUAL(expected, faLevelFault(active));
+    TEST_ASSERT_EQUAL(expected, faLevelFault(&active));
   }
   // Kasus terselubung: kering di atas basah bukan celah; sebaliknya ya.
   bool masked[4] = {false, true, true, true};
-  TEST_ASSERT_TRUE(faLevelFault(masked));
+  TEST_ASSERT_TRUE(faLevelFault(&masked));
   bool noGap[4] = {true, true, false, false};
-  TEST_ASSERT_FALSE(faLevelFault(noGap));
+  TEST_ASSERT_FALSE(faLevelFault(&noGap));
   TEST_ASSERT_FALSE(faLevelFault(nullptr));
 }
 
@@ -255,14 +272,14 @@ void test_fa4_water_level_from_active_and_label(void) {
   for (int n = 0; n <= 4; ++n) {
     bool active[4] = {false, false, false, false};
     for (int i = 0; i < n; ++i) active[i] = true;
-    TEST_ASSERT_EQUAL_INT(n, faWaterLevelFromActive(active));
+    TEST_ASSERT_EQUAL_INT(n, faWaterLevelFromActive(&active));
     TEST_ASSERT_EQUAL_STRING(labels[n], faWaterLevelLabel(n));
   }
   // Level tertinggi menentukan, celah tidak mengubah hitungan dashboard.
   bool gap[4] = {false, true, false, true};
-  TEST_ASSERT_EQUAL_INT(4, faWaterLevelFromActive(gap));
+  TEST_ASSERT_EQUAL_INT(4, faWaterLevelFromActive(&gap));
   bool only2[4] = {false, false, true, false};
-  TEST_ASSERT_EQUAL_INT(3, faWaterLevelFromActive(only2));
+  TEST_ASSERT_EQUAL_INT(3, faWaterLevelFromActive(&only2));
   TEST_ASSERT_EQUAL_INT(0, faWaterLevelFromActive(nullptr));
   TEST_ASSERT_EQUAL_STRING("NORMAL", faWaterLevelLabel(-1));
   TEST_ASSERT_EQUAL_STRING("NORMAL", faWaterLevelLabel(5));
@@ -290,52 +307,76 @@ void test_fa4_level_bar_sized_buffer(void) {
   faLevelBar(nullptr, 8, 2);  // tanpa efek, tidak crash
 }
 
-void test_fa4_all_active_fault(void) {
-  // Semua aktif = fault tersendiri, beda dari faLevelFault (celah) yang tetap false.
-  bool all[4] = {true, true, true, true};
-  TEST_ASSERT_TRUE(faAllActiveFault(all));
-  TEST_ASSERT_FALSE(faLevelFault(all));  // perbedaan sengaja dikunci di sini
-
-  // Tiga dari empat aktif (satu saluran kering) bukan pola semua-aktif.
-  bool missing1[4] = {false, true, true, true};
-  bool missing2[4] = {true, false, true, true};
-  bool missing3[4] = {true, true, false, true};
-  bool missing4[4] = {true, true, true, false};
-  TEST_ASSERT_FALSE(faAllActiveFault(missing1));
-  TEST_ASSERT_FALSE(faAllActiveFault(missing2));
-  TEST_ASSERT_FALSE(faAllActiveFault(missing3));
-  TEST_ASSERT_FALSE(faAllActiveFault(missing4));
-
-  bool none[4] = {false, false, false, false};
-  TEST_ASSERT_FALSE(faAllActiveFault(none));
-  TEST_ASSERT_FALSE(faAllActiveFault(nullptr));  // tanpa crash
-}
-
 void test_fa4_pulse_window(void) {
+  TEST_ASSERT_TRUE(FA_PULSE_WINDOW_MS == 1000UL);
   FaPulseWindow w;
-  faPulseInit(&w);
+  faPulseInit(&w, FA_PULSE_WINDOW_MS);
   TEST_ASSERT_FALSE(w.seen);
 
   // Sebelum sampel aktif pertama, tidak ada yang dianggap aktif.
-  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 0UL, 1000UL));
-  TEST_ASSERT_TRUE(faPulseUpdate(&w, true, 100UL, 1000UL));
-  TEST_ASSERT_TRUE(faPulseUpdate(&w, false, 500UL, 1000UL));
+  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 0UL));
+  TEST_ASSERT_TRUE(faPulseUpdate(&w, true, 100UL));
+  TEST_ASSERT_TRUE(faPulseUpdate(&w, false, 500UL));
   // Tepat di batas jendela masih aktif; satu ms setelahnya tidak.
-  TEST_ASSERT_TRUE(faPulseUpdate(&w, false, 1100UL, 1000UL));
-  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 1101UL, 1000UL));
+  TEST_ASSERT_TRUE(faPulseUpdate(&w, false, 1100UL));
+  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 1101UL));
   // Sampel aktif baru menggeser jendela.
-  TEST_ASSERT_TRUE(faPulseUpdate(&w, true, 2000UL, 1000UL));
-  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 3001UL, 1000UL));
+  TEST_ASSERT_TRUE(faPulseUpdate(&w, true, 2000UL));
+  TEST_ASSERT_FALSE(faPulseUpdate(&w, false, 3001UL));
 
   // Jendela nol: hanya sampel aktif itu sendiri yang berlaku.
   FaPulseWindow zero;
-  faPulseInit(&zero);
-  TEST_ASSERT_TRUE(faPulseUpdate(&zero, true, 5000UL, 0UL));
-  TEST_ASSERT_FALSE(faPulseUpdate(&zero, false, 5001UL, 0UL));
+  faPulseInit(&zero, 0UL);
+  TEST_ASSERT_TRUE(faPulseUpdate(&zero, true, 5000UL));
+  TEST_ASSERT_FALSE(faPulseUpdate(&zero, false, 5001UL));
 
-  // Window null -> false tanpa crash (update maupun init).
-  TEST_ASSERT_FALSE(faPulseUpdate(nullptr, true, 0UL, 1000UL));
-  faPulseInit(nullptr);
+  // Wrap millis(): aktif dekat ULONG_MAX lalu waktu kecil pasca-wrap.
+  // Pengurangan unsigned modulo lebar unsigned long memberi selisih
+  // 901 ms (< jendela, tetap aktif) lalu 1101 ms (lewat jendela) —
+  // berlaku di host 64-bit maupun target 32-bit dengan modulusnya masing-masing.
+  FaPulseWindow wrap;
+  faPulseInit(&wrap, FA_PULSE_WINDOW_MS);
+  TEST_ASSERT_TRUE(faPulseUpdate(&wrap, true, ULONG_MAX - 500UL));
+  TEST_ASSERT_TRUE(faPulseUpdate(&wrap, false, 400UL));
+  TEST_ASSERT_FALSE(faPulseUpdate(&wrap, false, 600UL));
+
+  // Init ulang menghapus sampel aktif sebelumnya.
+  faPulseInit(&wrap, FA_PULSE_WINDOW_MS);
+  TEST_ASSERT_FALSE(wrap.seen);
+  TEST_ASSERT_FALSE(faPulseUpdate(&wrap, false, 700UL));
+
+  TEST_ASSERT_FALSE(faPulseUpdate(nullptr, true, 0UL));
+  faPulseInit(nullptr, FA_PULSE_WINDOW_MS);
+}
+
+void test_fa4_level_filter(void) {
+  // Filter debounce: stabil aktif hanya setelah tiga sampel aktif berturut.
+  FaLevelFilter deb;
+  faLevelFilterInitDebounced(&deb, 3);
+  TEST_ASSERT_FALSE(deb.usePulse);
+  TEST_ASSERT_FALSE(faLevelFilterUpdate(&deb, true, 0UL));
+  TEST_ASSERT_FALSE(faLevelFilterUpdate(&deb, true, 50UL));
+  TEST_ASSERT_TRUE(faLevelFilterUpdate(&deb, true, 100UL));
+
+  // Filter pulsa: sampel aktif bertahan sampai jendela habis.
+  FaLevelFilter pulse;
+  faLevelFilterInitPulse(&pulse, 1000UL);
+  TEST_ASSERT_TRUE(pulse.usePulse);
+  TEST_ASSERT_FALSE(faLevelFilterUpdate(&pulse, false, 0UL));
+  TEST_ASSERT_TRUE(faLevelFilterUpdate(&pulse, true, 100UL));
+  TEST_ASSERT_TRUE(faLevelFilterUpdate(&pulse, false, 500UL));
+  TEST_ASSERT_FALSE(faLevelFilterUpdate(&pulse, false, 1101UL));
+
+  // Jendela berasal dari parameter wrapper, bukan konstanta diam-diam:
+  // wrapper dengan jendela 0 hanya menganggap sampel aktif itu sendiri.
+  FaLevelFilter pulseZero;
+  faLevelFilterInitPulse(&pulseZero, 0UL);
+  TEST_ASSERT_TRUE(faLevelFilterUpdate(&pulseZero, true, 5000UL));
+  TEST_ASSERT_FALSE(faLevelFilterUpdate(&pulseZero, false, 5001UL));
+
+  TEST_ASSERT_FALSE(faLevelFilterUpdate(nullptr, true, 0UL));
+  faLevelFilterInitDebounced(nullptr, 3);
+  faLevelFilterInitPulse(nullptr, FA_PULSE_WINDOW_MS);
 }
 
 int main() {
@@ -353,7 +394,7 @@ int main() {
   RUN_TEST(test_fa4_fault_gap_all_combos);
   RUN_TEST(test_fa4_water_level_from_active_and_label);
   RUN_TEST(test_fa4_level_bar_sized_buffer);
-  RUN_TEST(test_fa4_all_active_fault);
   RUN_TEST(test_fa4_pulse_window);
+  RUN_TEST(test_fa4_level_filter);
   return UNITY_END();
 }

@@ -6,6 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..', '..');
 const ino = fs.readFileSync(path.join(root, 'firmware', 'FLOODALERT', 'FLOODALERT.ino'), 'utf8');
@@ -253,10 +254,13 @@ test('README mendokumentasikan endpoint tulis POST-only (M-12a)', () => {
 });
 
 test('README menyebut hitungan tes yang sesuai aktual (M-12b)', () => {
-  const repoCount = fs.readdirSync(path.join(root, 'tests', 'repo'))
+  // Hanya berkas tracked: hitungan README harus lolos pada checkout bersih,
+  // bukan tertopang berkas untracked lokal di working tree.
+  const repoCount = execFileSync('git', ['ls-files', 'tests/repo'], { cwd: root, encoding: 'utf8' })
+    .split('\n')
     .filter((name) => name.endsWith('.test.js'))
     .reduce((total, name) => {
-      const src = fs.readFileSync(path.join(root, 'tests', 'repo', name), 'utf8');
+      const src = fs.readFileSync(path.join(root, name), 'utf8');
       return total + (src.match(/^test\(/gm) || []).length;
     }, 0);
   const nativeCount = ['test_logic', 'test_logic4'].reduce((total, suite) => {

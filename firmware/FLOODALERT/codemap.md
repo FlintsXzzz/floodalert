@@ -28,10 +28,10 @@ opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`
 - `FaOutputs` dari `faOutputPolicy(wet, alarm, mode, sensorFault)` adalah satu
   sumber untuk LED merah/hijau dan buzzer; gangguan sensor menekan hijau, bukan
   peringatan. `FaMode` = `FA_MODE_AUTO`/`FA_MODE_SILENT`/`FA_MODE_TEST`.
-- Mode 4-level murni di `logic4.h` (debounce `faDebUpdate`, polaritas
-  `faInputActive`, `faLevelFault`, label/bar level); state glue-nya berawalan
-  `level` (`levelActive`, `levelWater`, `levelStatus`, `levelReady`,
-  `levelDeb`, `levelCfg`, `levelHyst`, `lastLevelMs`).
+- Mode 4-level murni di `logic4.h` (filter kanal `faLevelFilterUpdate`,
+  polaritas `faInputActive`, `faLevelFault`, label/bar level); glue pin,
+  kanal, dan `sampleLevels()` ada di `level_sampling.h`. State bersama di ino
+  berawalan `level` (`levelActive`, `levelWater`, `levelStatus`, `lastLevelMs`).
 - Mesin status LCD murni: enum `FaLcdState` dan `faLcdChooseState(alarm, fault,
   samplesSeen, setupDone, elapsedMs)`. Prioritas: alarm > sensor rusak >
   monitor > info > splash/boot. `faLcdElapsedMs` mempercepat animasi dengan
@@ -107,8 +107,9 @@ opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`
   `delayS` detik tanpa basah; `faOutputPolicy` menghasilkan `redOn`/
   `greenOn`/`buzzerOn` yang ditulis ke GPIO26/27/25 via `digitalWrite`.
 - Mode 4-level: `sampleLevels()` setiap `LEVEL_SAMPLE_MS` (50 ms) membaca
-  GPIO32–35, mende-bounce 3 sampel, lalu menjembatani `wet`/`alarmOn`/
-  `sensorFault` untuk LCD/status/MQTT yang sama — tanpa `digitalWrite`;
+  GPIO32–35 (GPIO34 memakai jendela pulsa strobo, kanal lain debounce
+  3 sampel), lalu menjembatani `wet`/`alarmOn`/`sensorFault` untuk
+  LCD/status/MQTT yang sama — tanpa `digitalWrite`;
   LED level dan buzzer milik hardware papan indikator.
 - LCD: `refreshLcd()` memilih state dengan `faLcdChooseState`, merender
   `STATUS: AMAN` / `AIR TINGGI!`, `!! SENSOR FAULT !!`, atau layar boot
@@ -209,8 +210,11 @@ opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`
   dan seni ASCII LCD.
 - `logic4.h`: header murni terpisah untuk skema empat tingkat digital
   (`FA_NORMAL`, `FA_WASPADA`, `FA_SIAGA`, `FA_BAHAYA`), `FaDebouncer`,
-  `FaLevelHysteresis`, dan `faAlarmOutputs`; tidak di-include oleh
-  `FLOODALERT.ino` yang memakai `logic.h`.
+  `FaLevelHysteresis`, dan `faAlarmOutputs`; di-include `FLOODALERT.ino`
+  hanya di bawah `FLOODALERT_MODE_4LEVEL` (dan oleh `level_sampling.h`).
+- `level_sampling.h`: glue mode 4-level (peta pin `LEVEL_PINS`, kanal
+  `LevelChannel`, `sampleLevels()`); di-include `FLOODALERT.ino` setelah
+  global bersama, isinya kosong tanpa `FLOODALERT_MODE_4LEVEL`.
 - `mqtt.h`: integrasi MQTT/Home Assistant, seluruhnya di dalam
   `#if defined(FLOODALERT_ENABLE_MQTT)`; `mqttInit`, `faMqttAnnounce`,
   `faMqttConnect`, `mqttLoop`.

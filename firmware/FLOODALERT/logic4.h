@@ -65,6 +65,7 @@ struct FaDebouncer {
 };
 
 static inline void faDebInit(FaDebouncer *d, bool initial, unsigned int need) {
+  if (d == nullptr) return;
   d->stable = initial;
   d->candidate = initial;
   d->seen = 0;
@@ -72,6 +73,7 @@ static inline void faDebInit(FaDebouncer *d, bool initial, unsigned int need) {
 }
 
 static inline bool faDebUpdate(FaDebouncer *d, bool raw) {
+  if (d == nullptr) return false;
   if (raw == d->candidate) {
     ++d->seen;
   } else {
@@ -93,47 +95,79 @@ static const unsigned long FA_PULSE_WINDOW_MS = 1000UL;
 struct FaPulseWindow {
   bool seen;
   unsigned long lastActiveMs;
+  unsigned long windowMs;
 };
 
-static inline void faPulseInit(FaPulseWindow *w) {
+static inline void faPulseInit(FaPulseWindow *w, unsigned long windowMs) {
   if (w == nullptr) return;
   w->seen = false;
   w->lastActiveMs = 0UL;
+  w->windowMs = windowMs;
 }
 
-static inline bool faPulseUpdate(FaPulseWindow *w, bool active, unsigned long nowMs, unsigned long windowMs) {
+static inline bool faPulseUpdate(FaPulseWindow *w, bool active, unsigned long nowMs) {
   if (w == nullptr) return false;
   if (active) {
     w->seen = true;
     w->lastActiveMs = nowMs;
   }
   if (!w->seen) return false;
-  return (nowMs - w->lastActiveMs) <= windowMs;  // unsigned, wrap-safe
+  return (nowMs - w->lastActiveMs) <= w->windowMs;  // unsigned, wrap-safe
+}
+
+// Filter satu kanal level: debounce sampel berturut-turut, atau jendela pulsa
+// untuk kanal yang diduga berkedip sendiri. Jenis dipilih sekali saat init.
+// Struct non-null wajib diinit lewat init-nya sebelum update pertama.
+struct FaLevelFilter {
+  bool usePulse;
+  FaDebouncer deb;
+  FaPulseWindow pulse;
+};
+
+static inline void faLevelFilterInitDebounced(FaLevelFilter *f, unsigned int need) {
+  if (f == nullptr) return;
+  f->usePulse = false;
+  faDebInit(&f->deb, false, need);
+  faPulseInit(&f->pulse, 0UL);  // payload nonaktif selalu terinit aman
+}
+
+static inline void faLevelFilterInitPulse(FaLevelFilter *f, unsigned long windowMs) {
+  if (f == nullptr) return;
+  f->usePulse = true;
+  faPulseInit(&f->pulse, windowMs);
+  faDebInit(&f->deb, false, 1);  // payload nonaktif selalu terinit aman
+}
+
+static inline bool faLevelFilterUpdate(FaLevelFilter *f, bool active, unsigned long nowMs) {
+  if (f == nullptr) return false;
+  if (f->usePulse) return faPulseUpdate(&f->pulse, active, nowMs);
+  (void)nowMs;
+  return faDebUpdate(&f->deb, active);
 }
 
 // Cari tingkat tertinggi yang aktif; indeks 3 = BAHAYA ... indeks 0 = NORMAL.
 // Tidak ada saluran aktif -> NORMAL.
-static inline int faHighestActiveLevel(const bool active[4]) {
+static inline int faHighestActiveLevel(const bool (*active)[FA_LEVEL_COUNT]) {
   if (active == nullptr) return FA_NORMAL;
   for (int i = FA_LEVEL_COUNT - 1; i >= 0; --i) {
-    if (active[i]) return i;
+    if ((*active)[i]) return i;
   }
   return FA_NORMAL;
 }
 
 // Elektroda basah tertinggi: 0 bila tidak ada (atau array null), sebaliknya
 // indeks elektroda aktif + 1 (1..4). active[0]=L1 (terendah) ... active[3]=L4.
-static inline int faHighestWetElectrode(const bool active[4]) {
+static inline int faHighestWetElectrode(const bool (*active)[FA_LEVEL_COUNT]) {
   if (active == nullptr) return 0;
   for (int i = FA_LEVEL_COUNT - 1; i >= 0; --i) {
-    if (active[i]) return i + 1;
+    if ((*active)[i]) return i + 1;
   }
   return 0;
 }
 
 // Tingkat status dari jumlah elektroda basah: L1 -> WASPADA, L2 -> SIAGA,
 // L3/L4 -> BAHAYA. Nilai di-clamp ke 0..3; array null -> NORMAL.
-static inline int faStatusLevel(const bool active[4]) {
+static inline int faStatusLevel(const bool (*active)[FA_LEVEL_COUNT]) {
   int level = faHighestWetElectrode(active);
   if (level < FA_NORMAL) level = FA_NORMAL;
   if (level > FA_BAHAYA) level = FA_BAHAYA;
@@ -142,28 +176,17 @@ static inline int faStatusLevel(const bool active[4]) {
 
 // Celah level: benar bila ada elektroda kering di bawah elektroda basah
 // (basah di atas kering) -- pembacaan tidak konsisten. Array null -> salah.
-static inline bool faLevelFault(const bool active[4]) {
+static inline bool faLevelFault(const bool (*active)[FA_LEVEL_COUNT]) {
   if (active == nullptr) return false;
   bool sawDry = false;
   for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
-    if (!active[i]) {
+    if (!(*active)[i]) {
       sawDry = true;
     } else if (sawDry) {
       return true;
     }
   }
   return false;
-}
-
-// Semua saluran aktif sekaligus: VERIFIKASI — dicurigai sadapan mengambang
-// (mis. sakelar catu papan indikator OFF) atau air nyata mencapai L4;
-// pola ini tidak membuktikan keduanya. Bedakan lewat pengukuran (§7).
-static inline bool faAllActiveFault(const bool active[4]) {
-  if (active == nullptr) return false;
-  for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
-    if (!active[i]) return false;
-  }
-  return true;
 }
 
 // Nama tampilan tingkat (huruf besar); nilai tidak dikenal -> "NORMAL".
@@ -179,7 +202,7 @@ static inline const char *faLevelName(int level) {
 
 // Tingkat air untuk dashboard: 0 bila semua kering, sebaliknya indeks
 // elektroda basah tertinggi + 1 (1..4). Array null -> 0.
-static inline int faWaterLevelFromActive(const bool active[4]) {
+static inline int faWaterLevelFromActive(const bool (*active)[FA_LEVEL_COUNT]) {
   return faHighestWetElectrode(active);
 }
 
@@ -224,12 +247,14 @@ struct FaLevelHysteresis {
 };
 
 static inline void faLevelHystInit(FaLevelHysteresis *h, int initial) {
+  if (h == nullptr) return;
   h->current = initial;
   h->candidate = initial;
   h->seen = 0;
 }
 
 static inline int faLevelHystUpdate(FaLevelHysteresis *h, int target, unsigned int upNeed, unsigned int downNeed) {
+  if (h == nullptr) return FA_NORMAL;
   if (target == h->current) {
     h->candidate = target;
     h->seen = 0;
