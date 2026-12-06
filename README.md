@@ -19,7 +19,7 @@ Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL
 | `proposal_FLOODALERT_Kelompok_2.md` | Proposal lengkap (BAB I–V + lampiran format data) |
 | `firmware/FLOODALERT/` | Sketch ESP32, `logic.h`, empat env PlatformIO, `secrets.example.h` |
 | `tests/native/` | 58 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
-| `tests/repo/` | 90 tes Node untuk kontrak firmware, MQTT, LCD, kebersihan, dan proposal |
+| `tests/repo/` | 106 tes Node untuk kontrak firmware, MQTT, LCD, kebersihan, dan proposal |
 | `hardware/enclosure/` | Kotak parametrik OpenSCAD dan `params.csv`. STL tidak disimpan. `cadquery/` berisi sumber CadQuery Rev B suplemen dalam bentuk teks. |
 | `dashboard/` | Aplikasi web React dan Vite terpisah. Demo menjadi default. Mode live memakai `/api/status` mode 4-level. Lihat `dashboard/IMPORT-NOTES.md`. |
 | `.github/workflows/ci.yml` | Guard proposal, compile, empat env PIO, dan kedua suite tes |
