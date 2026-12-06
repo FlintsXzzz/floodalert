@@ -4,7 +4,7 @@ import { LevelGauge } from '../components/LevelGauge';
 import { StepChart } from '../components/StepChart';
 import { Card, ConnectionPill, EmptyState, LevelChip, OriginBadge, Skeleton, errorNoteByKind } from '../components/ui';
 import { levelDef } from '../domain/levels';
-import type { DeviceErrorKind, LevelStep } from '../domain/types';
+import type { ConnectionState, DeviceErrorKind, LevelStep } from '../domain/types';
 import { useNow } from '../hooks/useNow';
 import { clock, dateTime, iso, span, timeAgo } from '../lib/format';
 import { needsAttention } from '../state/alertEngine';
@@ -189,7 +189,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function OverviewLoading({ connection, detail, errorKind }: { connection: string; detail?: string; errorKind?: DeviceErrorKind }) {
+function OverviewLoading({ connection, detail, errorKind }: { connection: ConnectionState; detail?: string; errorKind?: DeviceErrorKind }) {
   const note = errorNoteByKind(errorKind, detail);
   return (
     <div className="grid gap-4 lg:grid-cols-12" aria-busy="true">

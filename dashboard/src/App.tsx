@@ -123,6 +123,8 @@ function DemoDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
     if (!open && d.open) d.close();
   }, [open]);
   return (
+    // Native <dialog> backdrop click (target is the dialog itself); keyboard users close via Esc (native) or the Close button below.
+    /* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- native dialog backdrop click; Esc and the Close button are the keyboard equivalents */
     <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-labelledby="demo-h" className="m-auto w-[min(420px,calc(100vw-32px))] rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 id="demo-h" className="flex items-center gap-2 font-semibold">
@@ -151,10 +153,11 @@ export default function App() {
   const open = alerts.filter(needsAttention).length;
   const page = NAV.find((n) => n.id === route) ?? (NAV[0] as (typeof NAV)[number]);
 
+  const snapshotLevel = snapshot?.level;
   useEffect(() => {
-    const lv = snapshot ? levelDef(snapshot.level).label : '…';
+    const lv = snapshotLevel !== undefined ? levelDef(snapshotLevel).label : '…';
     document.title = `${lv} · FLOODALERT${mode === 'demo' ? ' (demo)' : ''}`;
-  }, [snapshot?.level, mode]);
+  }, [snapshotLevel, mode]);
 
   // Announce demo↔live origin switches to screen readers. connect() resets
   // snapshot/alerts in the store, so the switch would otherwise be silent.

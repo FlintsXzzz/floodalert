@@ -49,13 +49,14 @@ export function ConnectionPill({ state, compact = false }: { state: ConnectionSt
   const c = CONN[state];
   return (
     <span
-      role="img"
-      aria-label={`Connection: ${c.label}`}
       className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium whitespace-nowrap"
       style={{ color: c.tone }}
     >
       {c.icon}
-      <span className={compact ? 'sr-only sm:not-sr-only' : ''}>{c.label}</span>
+      <span className={compact ? 'sr-only sm:not-sr-only' : ''}>
+        <span className="sr-only">Connection: </span>
+        {c.label}
+      </span>
     </span>
   );
 }
@@ -78,6 +79,8 @@ export function errorNoteByKind(kind?: DeviceErrorKind, detail?: string): { titl
         title: 'Cannot reach the device',
         body: detail ?? 'Check the device address and that this dashboard is on the same network as the device.',
       };
+    case 'timeout':
+      return { title: 'The device did not answer in time', body };
     default:
       return { title: 'The device did not answer', body };
   }
