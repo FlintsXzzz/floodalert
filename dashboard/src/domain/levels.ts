@@ -27,7 +27,7 @@ export function levelDef(level: Level): LevelDef {
 }
 
 /** GPIO mapping from the hardware brief. Electrode 1 is the longest trace. */
-export const CHANNEL_GPIO: Record<ChannelId, 32 | 33 | 34 | 35> = { 1: 32, 2: 33, 3: 34, 4: 35 };
+const CHANNEL_GPIO: Record<ChannelId, 32 | 33 | 34 | 35> = { 1: 32, 2: 33, 3: 34, 4: 35 };
 
 export interface LevelReading {
   level: Level;

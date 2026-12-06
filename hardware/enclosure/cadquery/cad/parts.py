@@ -8,7 +8,7 @@ import math
 import cadquery as cq
 
 from params import *  # noqa: F401,F403
-from geom import box, rbox, cylX, cylY, cylZ, sphere, text_front, text_on, union_all, hex_points
+from geom import box, rbox, cylY, cylZ, sphere, text_front, text_on, union_all, hex_points
 
 LEVEL_LABELS = ("WASPADA", "SIAGA", "S.TINGGI", "BAHAYA")
 

@@ -11,7 +11,7 @@ import { needsAttention } from '../state/alertEngine';
 import { RANGE_MS, useApp } from '../state/store';
 import { AlertRow } from './Alerts';
 
-export function trendOf(steps: LevelStep[], now: number): { dir: 'up' | 'down' | 'steady'; since: number | null } {
+function trendOf(steps: LevelStep[], now: number): { dir: 'up' | 'down' | 'steady'; since: number | null } {
   const last = steps[steps.length - 1];
   const prev = steps[steps.length - 2];
   if (!last) return { dir: 'steady', since: null };

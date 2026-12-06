@@ -99,6 +99,7 @@ OTA port 8266; MQTT + 7 entitas Home Assistant opsional.
 | `hardware/enclosure/` | Enclosure OpenSCAD parametrik + params.csv | [View Map](hardware/enclosure/codemap.md) |
 | `tests/` | Kontrak repo + unit native host (dikecualikan dari codemap) | — |
 | `docs/` | Dokumentasi, kalibrasi, quality bar, riset prior art (dikecualikan) | — |
+| `dashboard/` | Aplikasi web React/Vite/TypeScript terpisah (demo default; mode live butuh firmware `FLOODALERT_MODE_4LEVEL`); peta struktur di `dashboard/README.md` | — |
 | `.github/workflows/ci.yml` | CI: proposal-guard + tiga build + native + repo | — |
 | `.github/` | CODEOWNERS, SECURITY, templates, dependabot | — |
 

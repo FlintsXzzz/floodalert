@@ -57,7 +57,6 @@ function set(patch: Partial<AppState>) {
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
 }
-export const getState = () => state;
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -158,7 +157,7 @@ function seedDemoAlerts(steps: LevelStep[]): AlertEvent[] {
 }
 
 /** Drop steps that repeat the previous level, so every step is a real change. */
-export function compact(steps: LevelStep[]): LevelStep[] {
+function compact(steps: LevelStep[]): LevelStep[] {
   return steps.filter((s, i) => i === 0 || s.level !== (steps[i - 1] as LevelStep).level);
 }
 

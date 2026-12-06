@@ -75,7 +75,7 @@ export function createHttpSource(baseUrl: string): FloodSource {
   };
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
 
-  emitLater(() =>
+  queueMicrotask(() =>
     emitDevice({
       deviceId: 'FLOODALERT',
       connection: 'connecting',
@@ -121,8 +121,4 @@ export function createHttpSource(baseUrl: string): FloodSource {
       deviceSubs.clear();
     },
   };
-}
-
-function emitLater(fn: () => void) {
-  queueMicrotask(fn);
 }

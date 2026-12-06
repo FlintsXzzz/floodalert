@@ -35,6 +35,9 @@ node --test tests/repo/*.test.js
 - `firmware/FLOODALERT/.pio/` sudah ada di working tree dan di-gitignore; jangan commit artefak build atau `secrets.h`.
 - Angka RAB `Rp168.000`/`Rp203.000` dan placeholder proposal dikunci tes — jangan "merapikan" keduanya.
 - `/api/config` dan `/api/override` hanya POST; Origin yang dikirim harus cocok persis scheme + authority (`faOriginAllowed`), ditolak `Origin ditolak`; GET tidak boleh memutasi.
+- Pindai hygiene hanya mencakup ekstensi tertentu (`.md`, `.ino`, `.h`, `.ini`, `.js`, `.yml`, `.csv`, `.scad`, `.txt`, `.example`, plus `CODEOWNERS`); berkas `.ts`/`.tsx`/`.py`/`.json` **tidak** terpindai — kode dashboard dan CadQuery tidak ikut terjaga tes itu, tetapi `.md` di kedua pohon tetap wajib bersih token.
+- Edit Python CadQuery dengan penggantian teks persis (mis. skrip kecil), lalu cek `git diff --stat`: editor di sesi ini pernah memformat ulang seluruh `cad/*.py` (ratusan baris) dari edit satu baris — revert churn format, commit hanya baris yang dimaksud. Mengimpor modul-modul itu menulis `__pycache__/` (sudah di-gitignore).
+- `.slim/` adalah state lokal sesi/codemap dan sudah di-gitignore; jangan commit isinya.
 
 ## Batasan desain yang mengikat
 
@@ -57,6 +60,13 @@ node --test tests/repo/*.test.js
 - `FLOODALERT_MODE_4LEVEL`: mode 4-level digital GPIO32–35 (`logic4.h`, ADR-0002), diteruskan per-build (bukan env kelima); default mati. ESP32 hanya membaca level; LED level dan buzzer milik hardware papan. Polaritas/titik sadap masih `// VERIFIKASI:` sampai pengukuran `docs/calibration.md` §7.
 - Env `esp32dev-ota` dan `esp32dev-mqtt-ota` hanya untuk CI dan memakai sandi contoh publik — jangan pernah di-flash ke perangkat nyata.
 - Perangkat untuk trusted LAN: token bukan pengganti TLS.
+
+## Dashboard web dan CadQuery (di luar enam perintah)
+
+- `dashboard/` adalah aplikasi React/Vite/TypeScript terpisah dengan demo sebagai default. Mode live-nya hanya bekerja melawan firmware yang dibangun dengan `FLOODALERT_MODE_4LEVEL`: kunci `water_level` dan `sensors.level_1..4` di `/api/status` berada di balik define itu, jadi build default satu-tingkat membuat `parseStatus` menolak respons (`ContractError` → state error di UI). Jangan "memperbaiki" parser agar menerima bentuk ADC lama tanpa keputusan kontrak di `dashboard/docs/API-CONTRACT.md`.
+- Saat menyentuh `dashboard/`, jalankan skrip di `dashboard/package.json` (`typecheck`, `test`, `build`) dari folder itu — CI tidak menjalankannya dan keenam perintah di atas tidak mencakupnya. Repo dashboard tanpa lockfile: install dengan `npm install --no-package-lock` supaya tidak lahir `package-lock.json` tak terignore; `node_modules/` dan `dist/` sudah di-gitignore.
+- Peta struktur `dashboard/` ada di `dashboard/README.md` (barisnya di `codemap.md`); tidak ada `dashboard/codemap.md`.
+- CadQuery (`hardware/enclosure/cadquery/cad/`): perubahan dimensi hanya lewat `cad/params.py`; angka bertanda `[PH]` adalah estimasi foto, ukur bagian nyata sebelum produksi; hasil export (STEP/STL/GLB/SVG) tidak disimpan — dibuat ulang dari `cad/`. Runtime-nya butuh `cadquery`+OCP yang tidak ada di CI; bila tidak terpasang, verifikasi berhenti di syntax check dan laporkan NOT RUN, jangan klaim PASS.
 
 ## Aturan dokumen
 

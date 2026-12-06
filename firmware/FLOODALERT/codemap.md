@@ -8,7 +8,8 @@ sedangkan aturan murni hidup di `logic.h` tanpa dependensi Arduino supaya bisa
 ditest di host. Firmware membaca sensor konduktivitas, memutuskan basah/kering
 dengan histeresis, menyalakan LED/buzzer, merender LCD 2004, melayani dashboard
 HTTP, menyimpan kalibrasi ke NVS, dan menyediakan OTA serta MQTT opsional.
-Satu tingkat peringatan saja: normal atau bahaya.
+Mode default satu tingkat peringatan saja: normal atau bahaya; mode 4-level
+opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`.
 
 ## Design
 
@@ -27,6 +28,10 @@ Satu tingkat peringatan saja: normal atau bahaya.
 - `FaOutputs` dari `faOutputPolicy(wet, alarm, mode, sensorFault)` adalah satu
   sumber untuk LED merah/hijau dan buzzer; gangguan sensor menekan hijau, bukan
   peringatan. `FaMode` = `FA_MODE_AUTO`/`FA_MODE_SILENT`/`FA_MODE_TEST`.
+- Mode 4-level murni di `logic4.h` (debounce `faDebUpdate`, polaritas
+  `faInputActive`, `faLevelFault`, label/bar level); state glue-nya berawalan
+  `level` (`levelActive`, `levelWater`, `levelStatus`, `levelReady`,
+  `levelDeb`, `levelCfg`, `levelHyst`, `lastLevelMs`).
 - Mesin status LCD murni: enum `FaLcdState` dan `faLcdChooseState(alarm, fault,
   samplesSeen, setupDone, elapsedMs)`. Prioritas: alarm > sensor rusak >
   monitor > info > splash/boot. `faLcdElapsedMs` mempercepat animasi dengan
@@ -57,6 +62,10 @@ Satu tingkat peringatan saja: normal atau bahaya.
   menyala jika `mode == FA_MODE_TEST` atau `wet`, dan padam setelah
   `delayS` detik tanpa basah; `faOutputPolicy` menghasilkan `redOn`/
   `greenOn`/`buzzerOn` yang ditulis ke GPIO26/27/25 via `digitalWrite`.
+- Mode 4-level: `sampleLevels()` setiap `LEVEL_SAMPLE_MS` (50 ms) membaca
+  GPIO32–35, mende-bounce 3 sampel, lalu menjembatani `wet`/`alarmOn`/
+  `sensorFault` untuk LCD/status/MQTT yang sama — tanpa `digitalWrite`;
+  LED level dan buzzer milik hardware papan indikator.
 - LCD: `refreshLcd()` memilih state dengan `faLcdChooseState`, merender
   `STATUS: AMAN` / `AIR TINGGI!`, `!! SENSOR FAULT !!`, atau layar boot
   (`FA_LCD_SPLASH`, `FA_LCD_LOGO`, `FA_LCD_BOOT`, `FA_LCD_DIAGNOSTIC`,

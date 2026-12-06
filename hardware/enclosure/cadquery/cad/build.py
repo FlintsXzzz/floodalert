@@ -16,7 +16,7 @@ import cadquery as cq
 
 sys.path.insert(0, os.path.dirname(__file__))
 import parts as P  # noqa: E402
-from geom import box, cylY, tube  # noqa: E402
+from geom import box, tube  # noqa: E402
 from params import *  # noqa: E402,F403
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))

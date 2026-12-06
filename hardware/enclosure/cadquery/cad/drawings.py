@@ -83,13 +83,6 @@ def project(wp, view):
     return vis, hid
 
 
-def to2d(p3, view):
-    """Map a model point to the 2-D coordinates of a view (same frame HLR uses)."""
-    n, x = VIEWS[view]
-    y = (n[1] * x[2] - n[2] * x[1], n[2] * x[0] - n[0] * x[2], n[0] * x[1] - n[1] * x[0])
-    return (sum(p3[i] * x[i] for i in range(3)), sum(p3[i] * y[i] for i in range(3)))
-
-
 # ---------------------------------------------------------------- sheet
 class Sheet:
     W, H = 420.0, 297.0
@@ -195,10 +188,6 @@ class View:
 
     def Y(self, y):
         return self.oy - y * self.s
-
-    def pt(self, p3):
-        u, v = to2d(p3, self.name)
-        return u, v
 
     def path(self, pl, cls):
         d = "M" + " L".join(f"{self.X(x):.2f},{self.Y(y):.2f}" for x, y in pl)

@@ -43,6 +43,7 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 - Gate sumber daya: satu sumber 5 V teratur; USB/5 V/3V3 bersifat eksklusif.
 - Gate polaritas buzzer: aktif HIGH vs aktif LOW diverifikasi dari modul nyata.
 - Gate kalibrasi ambang: nilai `SENSOR_ON`/`SENSOR_OFF` dari pengukuran nyata, dengan histeresi 10–20%.
+- Gate wiring mode 4-level: kontinuitas L1–L4/COM ke GPIO32/33/34/35, tegangan titik sadap ≤3,3 V di GPIO (atau pembagi tegangan), polaritas per input — prosedur `docs/calibration.md` §7.
 - Kondisi lulus: semua gate lolos.
 - Artefak bukti: catatan pengukuran dan hasil percobaan nyata.
 

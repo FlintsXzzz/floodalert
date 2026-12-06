@@ -1,5 +1,8 @@
-# Deepwork session state (local only)
-.slim/deepwork/
+# Agent/codemap session state (local only)
+.slim/
+
+# Python bytecode from the CadQuery enclosure scripts
+__pycache__/
 
 # Firmware secrets — never commit WiFi credentials or signing keys
 firmware/FLOODALERT/secrets.h

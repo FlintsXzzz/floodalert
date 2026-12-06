@@ -8,7 +8,7 @@ const pad = (s: string) => s.slice(0, 20).padEnd(20, ' ');
  * A 20×4 character preview of what the LCD could show for this state.
  * It is rendered here from dashboard data; it is NOT read back from the device.
  */
-export function lcdLines(s: LevelSnapshot, connection: ConnectionState): string[] {
+function lcdLines(s: LevelSnapshot, connection: ConnectionState): string[] {
   const d = levelDef(s.level);
   const e = s.sensors.map((c) => (c.signal === 'fault' ? '?' : c.active ? '#' : '-')).join('');
   return [

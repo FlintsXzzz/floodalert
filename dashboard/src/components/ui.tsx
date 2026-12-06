@@ -55,8 +55,6 @@ export function ConnectionPill({ state, compact = false }: { state: ConnectionSt
   );
 }
 
-export const connectionLabel = (s: ConnectionState) => CONN[s].label;
-
 /** Always visible next to any value that came from the simulator. */
 export function OriginBadge({ origin, className = '' }: { origin: DataOrigin; className?: string }) {
   if (origin === 'demo') {

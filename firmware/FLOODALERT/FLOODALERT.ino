@@ -207,11 +207,10 @@ static FaDebouncer levelDeb[FA_LEVEL_COUNT];
 static FaInputConfig levelCfg[FA_LEVEL_COUNT] = {{true}, {true}, {true}, {true}};
 static FaLevelHysteresis levelHyst;
 static bool levelActive[FA_LEVEL_COUNT] = {false, false, false, false};
-static int levelWater4 = 0;
-static bool levelFault4 = false;
+static int levelWater = 0;
 static unsigned long lastLevelMs = 0;
-static bool levelReady4 = false;
-static int levelStatus4 = FA_NORMAL;
+static bool levelReady = false;
+static int levelStatus = FA_NORMAL;
 #endif
 
 // State layar LCD. Hanya memengaruhi tampilan; alarm tetap dari faOutputPolicy.
@@ -658,10 +657,10 @@ static bool buildStatusJson(char *buf, size_t size, bool mqttExtras) {
       faModeKeyFor(mode), delayS, bootKey(), i2cDevices, netKey(),
       onOff(otaEnabled), onOff(mqttEnabled), histCount,
 #if defined(FLOODALERT_MODE_4LEVEL)
-      nodeId, levelWater4,
+      nodeId, levelWater,
       onOff(levelActive[0]), onOff(levelActive[1]),
       onOff(levelActive[2]), onOff(levelActive[3]),
-      faWaterLevelLabel(levelWater4), tsText,
+      faWaterLevelLabel(levelWater), tsText,
       wifiMode, wifiSsid, wifiRssi, FA_VERSION, ipText,
 #endif
       aliasTail);
@@ -924,13 +923,13 @@ static void sampleSensor() {
 // Empat input digital dibaca, di-debounce, lalu histeresis level menahan flap.
 // LED level digerakkan transistor papan (ESP32 tidak drive): GPIO26/27 tidak
 // disentuh di mode ini. Latch delay-off ADC tidak dipakai.
-static void sampleFa4() {
-  if (!levelReady4) {
+static void sampleLevels() {
+  if (!levelReady) {
     for (int i = 0; i < 4; ++i) {
       faDebInit(&levelDeb[i], false, LEVEL_DEBOUNCE_NEED);
     }
     faLevelHystInit(&levelHyst, FA_NORMAL);
-    levelReady4 = true;
+    levelReady = true;
   }
 
   const int pins[4] = {PIN_LEVEL1, PIN_LEVEL2, PIN_LEVEL3, PIN_LEVEL4};
@@ -938,13 +937,13 @@ static void sampleFa4() {
     const bool act = faInputActive(digitalRead(pins[i]) == HIGH, &levelCfg[i]);
     levelActive[i] = faDebUpdate(&levelDeb[i], act);
   }
-  levelStatus4 = faLevelHystUpdate(&levelHyst, faStatusLevel(levelActive), 1, 2);
-  levelWater4 = faHighestWetElectrode(levelActive);
+  levelStatus = faLevelHystUpdate(&levelHyst, faStatusLevel(levelActive), 1, 2);
+  levelWater = faHighestWetElectrode(levelActive);
 
   // Jembatan ke variabel global yang dipakai status, LCD dan MQTT.
   sensorFault = faLevelFault(levelActive);
-  wet = levelStatus4 != FA_NORMAL;
-  alarmOn = (levelStatus4 == FA_BAHAYA) || mode == FA_MODE_TEST;
+  wet = levelStatus != FA_NORMAL;
+  alarmOn = (levelStatus == FA_BAHAYA) || mode == FA_MODE_TEST;
   redOn = false;
   greenOn = false;
   // GPIO25 tidak di-drive (buzzer hardware papan); buzzerOn tetap false,
@@ -1000,7 +999,7 @@ static void refreshLcd() {
   const unsigned long elapsed = faLcdElapsedMs();
   const unsigned long spinMs = millis() - lcdBootMs;
 #if defined(FLOODALERT_MODE_4LEVEL)
-  const bool samplesSeen = levelReady4;
+  const bool samplesSeen = levelReady;
 #else
   const bool samplesSeen = faSampleWindowReady(&adcWindow);
 #endif
@@ -1065,10 +1064,10 @@ static void refreshLcd() {
 #if defined(FLOODALERT_MODE_4LEVEL)
     {
       char bar[7];  // faLevelBar butuh 6 karakter + NUL
-      faLevelBar(bar, sizeof(bar), levelWater4);
+      faLevelBar(bar, sizeof(bar), levelWater);
       snprintf(src[0], sizeof(src[0]), "!!! WATER ALERT !!!");
-      snprintf(src[1], sizeof(src[1]), "STATUS: %s", faWaterLevelLabel(levelWater4));
-      snprintf(src[2], sizeof(src[2]), "%s TINGKAT %d", bar, levelWater4);
+      snprintf(src[1], sizeof(src[1]), "STATUS: %s", faWaterLevelLabel(levelWater));
+      snprintf(src[2], sizeof(src[2]), "%s TINGKAT %d", bar, levelWater);
       snprintf(src[3], sizeof(src[3]), "%s", sensorFault ? "FAULT: CEK ELEKTRODA" : "ALARM: ON");
     }
 #else
@@ -1082,10 +1081,10 @@ static void refreshLcd() {
 #if defined(FLOODALERT_MODE_4LEVEL)
     {
       char bar[7];  // faLevelBar butuh 6 karakter + NUL
-      faLevelBar(bar, sizeof(bar), levelWater4);
+      faLevelBar(bar, sizeof(bar), levelWater);
       snprintf(src[0], sizeof(src[0]), "!! SENSOR FAULT !!");
-      snprintf(src[1], sizeof(src[1]), "STATUS: %s", faWaterLevelLabel(levelWater4));
-      snprintf(src[2], sizeof(src[2]), "%s TINGKAT %d", bar, levelWater4);
+      snprintf(src[1], sizeof(src[1]), "STATUS: %s", faWaterLevelLabel(levelWater));
+      snprintf(src[2], sizeof(src[2]), "%s TINGKAT %d", bar, levelWater);
       snprintf(src[3], sizeof(src[3]), "CEK ELEKTRODA/GPIO");
     }
 #else
@@ -1100,12 +1099,12 @@ static void refreshLcd() {
 #if defined(FLOODALERT_MODE_4LEVEL)
     {
       char bar[7];  // faLevelBar butuh 6 karakter + NUL
-      faLevelBar(bar, sizeof(bar), levelWater4);
+      faLevelBar(bar, sizeof(bar), levelWater);
       char bits[5];
       for (int i = 0; i < 4; ++i) bits[i] = levelActive[i] ? '1' : '0';
       bits[4] = '\0';
       snprintf(src[0], sizeof(src[0]), "FLOODALERT SYSTEM");
-      snprintf(src[1], sizeof(src[1]), "STATUS: %s", faWaterLevelLabel(levelWater4));
+      snprintf(src[1], sizeof(src[1]), "STATUS: %s", faWaterLevelLabel(levelWater));
       snprintf(src[2], sizeof(src[2]), "%s L:%s", bar, bits);
       snprintf(src[3], sizeof(src[3]), "MODE:%s", faModeKeyFor(mode));
     }
@@ -1314,7 +1313,7 @@ void loop() {
 #if defined(FLOODALERT_MODE_4LEVEL)
   if (now - lastLevelMs >= LEVEL_SAMPLE_MS) {
     lastLevelMs = now;
-    sampleFa4();
+    sampleLevels();
   }
 #else
   // Pembacaan ADC periodik; loop() tetap non-blok. Setiap subsample masuk ke

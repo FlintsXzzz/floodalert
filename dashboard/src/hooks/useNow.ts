@@ -26,7 +26,7 @@ export function useNow(): number {
   return useSyncExternalStore(subscribe, () => now, () => now);
 }
 
-export const ROUTES = ['overview', 'sensors', 'alerts', 'device', 'history'] as const;
+const ROUTES = ['overview', 'sensors', 'alerts', 'device', 'history'] as const;
 export type Route = (typeof ROUTES)[number];
 
 function readRoute(): Route {
