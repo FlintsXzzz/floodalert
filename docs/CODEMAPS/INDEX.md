@@ -1,8 +1,7 @@
 # Codemap FLOODALERT — Indeks Navigasi
 
 **Terakhir diperbarui:** 2026-12-06
-**Basis:** isi working tree repositori pada tanggal di atas (124 berkas terlacak
-git, ditambah berkas working-tree yang ditandai khusus di
+**Basis:** berkas terlacak git repositori pada tanggal di atas (lihat
 [FILES.md](FILES.md))
 **Bahasa:** Indonesia, mengikuti aturan dokumen di `AGENTS.md`
 

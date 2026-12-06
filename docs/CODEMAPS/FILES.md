@@ -4,8 +4,7 @@
 **Peta terkait:** [INDEX.md](INDEX.md) · [ARCHITECTURE.md](ARCHITECTURE.md) ·
 [MODULES.md](MODULES.md)
 
-Basis: 124 berkas terlacak git (`git ls-files`) ditambah tiga berkas
-working-tree yang ditandai ★. Artefak yang di-gitignore (`.pio/`,
+Basis: berkas terlacak git (`git ls-files`). Artefak yang di-gitignore (`.pio/`,
 `node_modules/`, `dist/`, `secrets.h`, `public_key.h`, `.slim/`,
 `__pycache__/`, `*.stl`) tidak didaftarkan sebagai berkas repo.
 
@@ -28,9 +27,9 @@ working-tree yang ditandai ★. Artefak yang di-gitignore (`.pio/`,
 ├── hardware/enclosure/
 │   ├── cadquery/cad/               sumber CadQuery Rev B (.py)
 │   └── cadquery/docs/              dokumen model Rev B
-├── scripts/                        ★ skrip koordinasi GitHub (working tree)
+├── scripts/                        skrip koordinasi GitHub
 └── tests/
-    ├── native/test/test_logic{,4}/ unit host untuk logic.h / logic4.h
+    ├── native/test/test_logic{,4}/, test_status_json{,4}/ unit host untuk logic.h / logic4.h / status_json.h
     └── repo/                       tes kontrak Node (.test.js)
 ```
 
@@ -76,7 +75,7 @@ working-tree yang ditandai ★. Artefak yang di-gitignore (`.pio/`,
 | `FLOODALERT.ino` | Glue hardware ESP32; `setup()`/`loop()` non-blok |
 | `logic.h` | Logika murni tanpa Arduino (dipakai firmware + tes native) |
 | `logic4.h` | Logika murni 4-level (hanya build `FLOODALERT_MODE_4LEVEL`) |
-| `level_sampling.h` ★ | Glue 4-level: peta pin, filter per kanal, `sampleLevels()` |
+| `level_sampling.h` | Glue 4-level: peta pin, filter per kanal, `sampleLevels()` |
 | `mqtt.h` | MQTT + discovery, utuh di dalam guard `FLOODALERT_ENABLE_MQTT` |
 | `web_ui.h` | `INDEX_HTML` + `CHART_HTML` sebagai literal `PROGMEM` |
 | `platformio.ini` | Tepat 4 env build PlatformIO |
@@ -98,11 +97,7 @@ working-tree yang ditandai ★. Artefak yang di-gitignore (`.pio/`,
 | `repo/behavioral.test.js` | Perilaku sampling/jendela median |
 | `repo/regression.test.js` | Regresi header/cookie/origin/host |
 | `repo/mqtt.test.js` | MQTT opt-in, buffer, LWT |
-| `repo/github-coordination.test.js` ★ | Tes skrip koordinasi di `scripts/` |
-
-★ Berkas working-tree yang belum terlacak git saat peta ini dibuat
-(bersama `firmware/FLOODALERT/level_sampling.h` dan
-`scripts/github-coordination.js`).
+| `repo/github-coordination.test.js` | Tes skrip koordinasi di `scripts/` |
 
 ## `dashboard/`
 
@@ -169,15 +164,14 @@ working-tree yang ditandai ★. Artefak yang di-gitignore (`.pio/`,
 | `superpowers/specs/*.md` (5 berkas) | Spesifikasi desain bertanggal |
 | `monitor-preview.html` | Pratinjau monitor statis |
 
-## `scripts/` ★
+## `scripts/`
 
 | Berkas | Peran |
 |---|---|
-| `scripts/github-coordination.js` ★ | CLI koordinasi issue/PR GitHub; diuji `tests/repo/github-coordination.test.js` |
+| `scripts/github-coordination.js` | CLI koordinasi issue/PR GitHub; diuji `tests/repo/github-coordination.test.js` |
 
-★ Belum terlacak git saat peta ini dibuat (working tree). Skrip sumber
-pembuat codemap dari skill `codemap` berada relatif terhadap direktori dasar
-skill tersebut, bukan di folder `scripts/` repo ini.
+Skrip sumber pembuat codemap dari skill `codemap` berada relatif terhadap
+direktori dasar skill tersebut, bukan di folder `scripts/` repo ini.
 
 ## Domain yang dikecualikan dari pelacakan
 

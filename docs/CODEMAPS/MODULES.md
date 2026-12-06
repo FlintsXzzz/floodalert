@@ -97,8 +97,7 @@ bersama firmware. Keduanya hanya menghasilkan kode di balik
 **Key Files**:
 - `logic4.h` — filter kanal, polaritas, fault, label/bar level, histeresis level
 - `level_sampling.h` — peta `LEVEL_PINS` (GPIO32/33/34/35), `PIN_LEVEL_STROBE`,
-  `LevelChannel`, `sampleLevels()`; berkas ini ada di working tree saat peta
-  ini dibuat (lihat catatan di [FILES.md](FILES.md))
+  `LevelChannel`, `sampleLevels()`
 
 **Dependencies**:
 - `logic4.h` ← `level_sampling.h` ← `FLOODALERT.ino` (setelah global bersama)
@@ -240,8 +239,8 @@ dokumen/tes (±0,3 dtk).
 - `hygiene.test.js` — token terlarang dan enam perintah verifikasi
 - `behavioral.test.js`, `regression.test.js` — perilaku sampling dan regresi
 - `mqtt.test.js` — MQTT opt-in, buffer, LWT
-- `github-coordination.test.js` — ada di working tree saat peta ini dibuat;
-  menguji skrip dengan nama yang sama di `scripts/`
+- `github-coordination.test.js` — menguji skrip dengan nama yang sama di
+  `scripts/`
 
 **Dependencies**:
 - Membaca berkas repo sebagai teks; tidak mem-build firmware
@@ -385,12 +384,11 @@ menulis `__pycache__/` (sudah di-gitignore).
 
 ---
 
-## Skrip koordinasi GitHub (working tree)
+## Skrip koordinasi GitHub
 
 **Purpose**: Skrip satu berkas untuk koordinasi issue/pr di GitHub CLI.
 
-**Location**: `scripts/github-coordination.js` — ada di working tree saat
-peta ini dibuat dan belum terlacak git; pasangannya
+**Location**: `scripts/github-coordination.js`; pasangannya
 `tests/repo/github-coordination.test.js`.
 
 **Key Files**:
