@@ -146,6 +146,8 @@ export default function App() {
   const alerts = useApp((s) => s.alerts);
   const snapshot = useApp((s) => s.snapshot);
   const [demoOpen, setDemoOpen] = useState(false);
+  const [announce, setAnnounce] = useState('');
+  const prevMode = useRef(mode);
   const open = alerts.filter(needsAttention).length;
   const page = NAV.find((n) => n.id === route) ?? (NAV[0] as (typeof NAV)[number]);
 
@@ -153,6 +155,19 @@ export default function App() {
     const lv = snapshot ? levelDef(snapshot.level).label : '…';
     document.title = `${lv} · FLOODALERT${mode === 'demo' ? ' (demo)' : ''}`;
   }, [snapshot?.level, mode]);
+
+  // Announce demo↔live origin switches to screen readers. connect() resets
+  // snapshot/alerts in the store, so the switch would otherwise be silent.
+  // The initial mount is deliberately not announced.
+  useEffect(() => {
+    if (prevMode.current === mode) return;
+    setAnnounce(
+      mode === 'device'
+        ? 'Live device data. Demo alerts cleared.'
+        : 'Demo data. Device alerts cleared.',
+    );
+    prevMode.current = mode;
+  }, [mode]);
 
   const navLink = (n: (typeof NAV)[number], variant: 'side' | 'bottom') => {
     const current = n.id === route;
@@ -229,6 +244,9 @@ export default function App() {
           </div>
 
           <main id="main" tabIndex={-1} className="mx-auto max-w-[1400px] px-4 pt-4 pb-28 outline-none sm:px-6 lg:pb-10">
+            <p role="status" aria-live="polite" className="sr-only">
+              {announce}
+            </p>
             {route === 'overview' && <Overview />}
             {route === 'sensors' && <Sensors />}
             {route === 'alerts' && <Alerts />}

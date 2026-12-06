@@ -1,6 +1,6 @@
 import { Cpu, FlaskConical, Monitor, Radio, Server } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Card, ConnectionPill, ErrorNote, KV, OriginBadge, SignalBars } from '../components/ui';
+import { Button, Card, ConnectionPill, ErrorNote, KV, OriginBadge, SignalBars, errorNoteByKind } from '../components/ui';
 import { LINK } from '../data/source';
 import { useNow } from '../hooks/useNow';
 import { clock, duration, rssiQuality, timeAgo } from '../lib/format';
@@ -27,7 +27,9 @@ export function Device() {
           <ConnectionPill state={connection} />
           <span className="text-sm text-muted">Last contact {timeAgo(device?.lastContact ?? null, now)}</span>
         </div>
-        {connection === 'error' && device?.detail && <ErrorNote title="The device did not answer" body={device.detail} />}
+        {connection === 'error' && device?.detail && (
+          <ErrorNote {...errorNoteByKind(device.errorKind, device.detail)} />
+        )}
         {connection !== 'error' && device?.detail && <ErrorNote title="Check the reading" body={device.detail} />}
         <dl className="mt-2">
           <KV k="Wi-Fi mode" v={device?.wifi.mode === 'sta' ? 'Station (joined a network)' : device?.wifi.mode === 'ap' ? 'Access point (setup)' : 'Unknown'} />

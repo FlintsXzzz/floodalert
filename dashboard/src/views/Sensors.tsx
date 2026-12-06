@@ -3,7 +3,7 @@ import { Card, OriginBadge, Skeleton } from '../components/ui';
 import { levelDef } from '../domain/levels';
 import type { Level, SensorChannel, SignalState } from '../domain/types';
 import { useNow } from '../hooks/useNow';
-import { clock, timeAgo } from '../lib/format';
+import { clock, dateTime, iso, timeAgo } from '../lib/format';
 import { useApp } from '../state/store';
 
 const WIRE: Record<number, { name: string; css: string }> = {
@@ -107,10 +107,10 @@ export function Sensors() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
         <OriginBadge origin={snapshot.origin} />
-        <span>
-          Updated {timeAgo(snapshot.timestamp, now)}
-          {stale && ' · link is down, values may be out of date'}
-        </span>
+        <time dateTime={iso(snapshot.timestamp)} title={iso(snapshot.timestamp)}>
+          Updated {dateTime(snapshot.timestamp)} · {timeAgo(snapshot.timestamp, now)}
+        </time>
+        {stale && <span className="text-muted"> · link is down, values may be out of date</span>}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         {ordered.map((s) => (

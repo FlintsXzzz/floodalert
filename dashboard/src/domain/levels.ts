@@ -28,11 +28,9 @@ export function levelDef(level: Level): LevelDef {
 
 /**
  * GPIO mapping from the hardware brief. Electrode 1 is the longest trace.
- * VERIFIKASI: wiring order unconfirmed; these values must match LEVEL_PINS
- * (PIN_LEVEL1..PIN_LEVEL4) in firmware/FLOODALERT/FLOODALERT.ino. Update both
- * together after measurement — never change this map alone. The firmware strobe
- * channel now derives from pin 34 by searching LEVEL_PINS, so remapping here
- * only requires LEVEL_PINS equivalence in firmware (no strobe index to sync).
+ * VERIFIKASI: wiring order unconfirmed. See docs/calibration.md §7. This map
+ * must match LEVEL_PINS in firmware/FLOODALERT/level_sampling.h. A repo
+ * contract test in tests/repo/firmware.test.js enforces the match.
  */
 const CHANNEL_GPIO: Record<ChannelId, 32 | 33 | 34 | 35> = { 1: 32, 2: 33, 3: 34, 4: 35 };
 

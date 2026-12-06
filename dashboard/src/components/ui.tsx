@@ -1,7 +1,7 @@
 import { AlertTriangle, CircleSlash, FlaskConical, Radio, RefreshCw, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { levelDef } from '../domain/levels';
-import type { ConnectionState, DataOrigin, Level } from '../domain/types';
+import type { ConnectionState, DataOrigin, DeviceErrorKind, Level } from '../domain/types';
 
 export function Card({ title, eyebrow, action, children, className = '', id }: { title?: ReactNode; eyebrow?: string; action?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
@@ -48,11 +48,39 @@ const CONN: Record<ConnectionState, { label: string; tone: string; icon: ReactNo
 export function ConnectionPill({ state, compact = false }: { state: ConnectionState; compact?: boolean }) {
   const c = CONN[state];
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium whitespace-nowrap" style={{ color: c.tone }}>
+    <span
+      role="img"
+      aria-label={`Connection: ${c.label}`}
+      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-xs font-medium whitespace-nowrap"
+      style={{ color: c.tone }}
+    >
       {c.icon}
       <span className={compact ? 'sr-only sm:not-sr-only' : ''}>{c.label}</span>
     </span>
   );
+}
+
+/** Title/body for an ErrorNote, chosen by failure kind. Falls back to the
+ * generic "did not answer" wording when the kind is unknown or absent (e.g.
+ * the mock demo source). */
+export function errorNoteByKind(kind?: DeviceErrorKind, detail?: string): { title: string; body: string } {
+  const body = detail ?? 'The device has not answered.';
+  switch (kind) {
+    case 'contract':
+      return {
+        title: 'Device answered in an unexpected format',
+        body: `The firmware returned a shape this dashboard doesn't understand. It must serve the 4-level status shape described in docs/API-CONTRACT.md (sensors.level_1 to level_4 plus water_level from 0 to 4). ${body.replace(/^Unexpected response:\s*/, '')}`,
+      };
+    case 'http':
+      return { title: 'Device answered with an error', body };
+    case 'unreachable':
+      return {
+        title: 'Cannot reach the device',
+        body: detail ?? 'Check the device address and that this dashboard is on the same network as the device.',
+      };
+    default:
+      return { title: 'The device did not answer', body };
+  }
 }
 
 /** Always visible next to any value that came from the simulator. */

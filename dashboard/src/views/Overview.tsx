@@ -2,11 +2,11 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, CheckCircle2, Clock, ShieldAl
 import { LcdMirror } from '../components/LcdMirror';
 import { LevelGauge } from '../components/LevelGauge';
 import { StepChart } from '../components/StepChart';
-import { Card, ConnectionPill, EmptyState, LevelChip, OriginBadge, Skeleton } from '../components/ui';
+import { Card, ConnectionPill, EmptyState, LevelChip, OriginBadge, Skeleton, errorNoteByKind } from '../components/ui';
 import { levelDef } from '../domain/levels';
-import type { LevelStep } from '../domain/types';
+import type { DeviceErrorKind, LevelStep } from '../domain/types';
 import { useNow } from '../hooks/useNow';
-import { clock, dateTime, span, timeAgo } from '../lib/format';
+import { clock, dateTime, iso, span, timeAgo } from '../lib/format';
 import { needsAttention } from '../state/alertEngine';
 import { RANGE_MS, useApp } from '../state/store';
 import { AlertRow } from './Alerts';
@@ -28,7 +28,7 @@ export function Overview() {
   const historyStatus = useApp((s) => s.historyStatus);
   const now = useNow();
 
-  if (!snapshot) return <OverviewLoading connection={connection} detail={device?.detail} />;
+  if (!snapshot) return <OverviewLoading connection={connection} detail={device?.detail} errorKind={device?.errorKind} />;
 
   const d = levelDef(snapshot.level);
   const safe = snapshot.level === 0;
@@ -81,7 +81,9 @@ export function Overview() {
               <ConnectionPill state={connection} />
             </Stat>
             <Stat label="Last update">
-              <span title={new Date(snapshot.timestamp).toISOString()}>{timeAgo(snapshot.timestamp, now)}</span>
+              <time dateTime={iso(snapshot.timestamp)} title={iso(snapshot.timestamp)}>
+                {clock(snapshot.timestamp)} · {timeAgo(snapshot.timestamp, now)}
+              </time>
             </Stat>
           </dl>
           <div className="mt-5">
@@ -187,15 +189,16 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function OverviewLoading({ connection, detail }: { connection: string; detail?: string }) {
+function OverviewLoading({ connection, detail, errorKind }: { connection: string; detail?: string; errorKind?: DeviceErrorKind }) {
+  const note = errorNoteByKind(errorKind, detail);
   return (
     <div className="grid gap-4 lg:grid-cols-12" aria-busy="true">
       <div className="card p-6 lg:col-span-7">
         <p className="eyebrow">Current status</p>
         {connection === 'error' ? (
           <div className="mt-4 space-y-2">
-            <p className="text-2xl font-bold text-ink">No reading yet</p>
-            <p className="text-sm text-ink-2">{detail ?? 'The device has not answered.'}</p>
+            <p className="text-2xl font-bold text-ink">{note.title}</p>
+            <p className="text-sm text-ink-2">{note.body}</p>
             <p className="text-sm text-muted">Open the Device page to change the address, or switch back to demo data.</p>
             <a href="#device" className="inline-block text-sm font-medium text-accent hover:underline">
               Go to Device settings

@@ -33,6 +33,9 @@ export interface LevelSnapshot {
 
 export type ConnectionState = 'connecting' | 'online' | 'stale' | 'offline' | 'error';
 
+/** How a device failure happened, so the UI can give kind-specific advice. */
+export type DeviceErrorKind = 'contract' | 'timeout' | 'http' | 'unreachable';
+
 export interface DeviceInfo {
   deviceId: string;
   connection: ConnectionState;
@@ -45,6 +48,8 @@ export interface DeviceInfo {
   origin: DataOrigin;
   /** Human-readable reason for 'error' or 'offline'. */
   detail?: string;
+  /** Kind of failure behind `detail`, when the source could classify it. */
+  errorKind?: DeviceErrorKind;
 }
 
 export type Severity = 'info' | 'warning' | 'elevated' | 'high' | 'critical';

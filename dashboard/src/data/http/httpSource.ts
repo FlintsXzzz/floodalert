@@ -1,7 +1,30 @@
 import { isLevel } from '../../domain/levels';
-import type { DeviceInfo, LevelSnapshot, LevelStep } from '../../domain/types';
+import type { DeviceErrorKind, DeviceInfo, LevelSnapshot, LevelStep } from '../../domain/types';
 import { LINK, type FloodSource } from '../source';
 import { ContractError, parseStatus } from './parseStatus';
+
+/** Thrown when the device answers with a non-OK HTTP status. */
+export class HttpError extends Error {
+  constructor(public readonly status: number, message?: string) {
+    super(message || `Device answered HTTP ${status}`);
+    this.name = 'HttpError';
+  }
+}
+
+/** Single source mapping a poll failure to its kind + user-facing detail,
+ * so the two can't drift. `base` only affects the unreachable detail text. */
+export function errorDetail(err: unknown, base: string): { kind: DeviceErrorKind; detail: string } {
+  if (err instanceof ContractError) return { kind: 'contract', detail: `Unexpected response: ${err.message}` };
+  if (err instanceof SyntaxError) return { kind: 'contract', detail: `Unexpected response: response is not valid JSON: ${err.message}` };
+  if (err instanceof HttpError) return { kind: 'http', detail: err.message };
+  if (err instanceof DOMException && err.name === 'AbortError') return { kind: 'timeout', detail: 'No answer within 3 s' };
+  return { kind: 'unreachable', detail: `Cannot reach ${base}. Check that this dashboard is on the same network as the device.` };
+}
+
+/** Pure classifier of fetch/poll failures into an error kind. */
+export function classifyError(err: unknown): DeviceErrorKind {
+  return errorDetail(err, '').kind;
+}
 
 /**
  * ESP32 adapter over HTTP polling. Polls only while the tab is visible and
@@ -21,7 +44,7 @@ export function createHttpSource(baseUrl: string): FloodSource {
 
   const emitDevice = (d: DeviceInfo) => deviceSubs.forEach((cb) => cb(d));
 
-  const fail = (detail: string) => {
+  const fail = (detail: string, kind: DeviceErrorKind) => {
     failures++;
     emitDevice({
       deviceId: 'FLOODALERT',
@@ -33,6 +56,7 @@ export function createHttpSource(baseUrl: string): FloodSource {
       ip: null,
       origin: 'device',
       detail,
+      errorKind: kind,
     });
   };
 
@@ -43,7 +67,7 @@ export function createHttpSource(baseUrl: string): FloodSource {
     const abort = setTimeout(() => inflight?.abort(), 3000);
     try {
       const res = await fetch(`${base}/api/status`, { signal: inflight.signal, cache: 'no-store' });
-      if (!res.ok) throw new Error(`Device answered HTTP ${res.status}`);
+      if (!res.ok) throw new HttpError(res.status);
       const now = Date.now();
       const parsed = parseStatus(await res.json(), now, lastSensors);
       failures = 0;
@@ -53,9 +77,8 @@ export function createHttpSource(baseUrl: string): FloodSource {
       emitDevice({ ...parsed.device, connection: 'online', lastContact: now, detail: parsed.warning });
     } catch (err) {
       if (disposed) return;
-      if (err instanceof ContractError) fail(`Unexpected response: ${err.message}`);
-      else if (err instanceof DOMException && err.name === 'AbortError') fail('No answer within 3 s');
-      else fail(`Cannot reach ${base}. Check that this dashboard is on the same network as the device.`);
+      const { kind, detail } = errorDetail(err, base);
+      fail(detail, kind);
     } finally {
       clearTimeout(abort);
       inflight = null;
