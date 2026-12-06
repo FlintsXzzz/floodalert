@@ -99,6 +99,43 @@ static inline const char *faStatusTextOrEmpty(const char *text) {
   return text ? text : "";
 }
 
+// Escape one borrowed string into out[0..outSize), including the final NUL.
+// False means the escaped value would not fit: the caller aborts rendering
+// rather than emitting a partial (malformed) string. Null is rendered as "".
+// Ordinary bytes are copied unchanged, so existing payloads stay identical.
+static inline bool faStatusJsonEscape(const char *src, char *out, size_t outSize) {
+  if (!out || outSize == 0) return false;
+  if (!src) src = "";
+  size_t used = 0;
+  for (const unsigned char *p = (const unsigned char *)src; *p != '\0'; ++p) {
+    const unsigned char c = *p;
+    char add[6];
+    size_t addLen = 1;
+    add[0] = (char)c;
+    if (c == '"' || c == '\\') {
+      add[0] = '\\';
+      add[1] = (char)c;
+      addLen = 2;
+    } else if (c < 0x20) {
+      const char *hex = "0123456789ABCDEF";
+      add[0] = '\\';
+      add[1] = 'u';
+      add[2] = '0';
+      add[3] = '0';
+      add[4] = hex[(c >> 4) & 0x0Fu];
+      add[5] = hex[c & 0x0Fu];
+      addLen = 6;
+    }
+    // Need room for the escaped bytes plus the terminating NUL. used is
+    // always <= outSize - 1, so the subtraction cannot wrap.
+    if (addLen >= outSize - used) return false;
+    for (size_t i = 0; i < addLen; ++i) out[used + i] = add[i];
+    used += addLen;
+  }
+  out[used] = '\0';
+  return true;
+}
+
 // Serialize *in into buf[0..size). True only when the complete payload
 // text plus NUL fits. The four-level segment renders only under
 // FLOODALERT_MODE_4LEVEL; the led_red/led_green aliases render only when
@@ -119,6 +156,20 @@ static inline bool faStatusJsonRender(const FaStatusSnapshot *in, char *buf,
   }
 
 #if defined(FLOODALERT_MODE_4LEVEL)
+  // Bounded local buffers; the two arrays can need up to six bytes per input
+  // byte. Any value that does not fit fails the whole render (no truncation).
+  char deviceIdEsc[256];
+  char ssidEsc[sizeof(in->wifi_ssid) * 6];
+  char firmwareEsc[256];
+  char ipEsc[sizeof(in->ip) * 6];
+  if (!faStatusJsonEscape(faStatusTextOrEmpty(in->device_id), deviceIdEsc,
+                          sizeof(deviceIdEsc)) ||
+      !faStatusJsonEscape(in->wifi_ssid, ssidEsc, sizeof(ssidEsc)) ||
+      !faStatusJsonEscape(faStatusTextOrEmpty(in->firmware), firmwareEsc,
+                          sizeof(firmwareEsc)) ||
+      !faStatusJsonEscape(in->ip, ipEsc, sizeof(ipEsc))) {
+    return false;
+  }
   char tsText[24];
   snprintf(tsText, sizeof(tsText), "%lu", (unsigned long)in->uptime_s);
 #endif
@@ -153,14 +204,14 @@ static inline bool faStatusJsonRender(const FaStatusSnapshot *in, char *buf,
                faStatusOnOff(in->ota_enabled),
                faStatusOnOff(in->mqtt_enabled), in->hist_len,
 #if defined(FLOODALERT_MODE_4LEVEL)
-               faStatusTextOrEmpty(in->device_id), in->water_level,
+               deviceIdEsc, in->water_level,
                faStatusOnOff(in->level_active[0]),
                faStatusOnOff(in->level_active[1]),
                faStatusOnOff(in->level_active[2]),
                faStatusOnOff(in->level_active[3]),
                faWaterLevelLabel(in->water_level), tsText,
-               faStatusWifiModeKey(in->net_state), in->wifi_ssid,
-               in->wifi_rssi, faStatusTextOrEmpty(in->firmware), in->ip,
+               faStatusWifiModeKey(in->net_state), ssidEsc,
+               in->wifi_rssi, firmwareEsc, ipEsc,
 #endif
                aliasTail);
   if (n < 0 || (size_t)n >= size) return false;

@@ -379,12 +379,36 @@ void test_fa4_level_filter(void) {
   faLevelFilterInitPulse(nullptr, FA_PULSE_WINDOW_MS);
 }
 
+void test_fa4_zero_need_debouncer_inert(void) {
+  // Struct nol (belum lewat faDebInit) tidak boleh menjadi pass-through:
+  // need==0 menjaga stable/candidate/seen apa adanya berapa pun sampelnya.
+  FaDebouncer zero = {};
+  TEST_ASSERT_FALSE(faDebUpdate(&zero, true));
+  TEST_ASSERT_FALSE(faDebUpdate(&zero, true));
+  TEST_ASSERT_FALSE(zero.stable);
+  TEST_ASSERT_FALSE(zero.candidate);
+  TEST_ASSERT_EQUAL_UINT(0u, zero.seen);
+
+  FaLevelFilter filter = {};
+  TEST_ASSERT_FALSE(faLevelFilterUpdate(&filter, true, 0UL));
+  TEST_ASSERT_FALSE(faLevelFilterUpdate(&filter, true, 50UL));
+  TEST_ASSERT_FALSE(filter.deb.stable);
+  TEST_ASSERT_FALSE(filter.deb.candidate);
+  TEST_ASSERT_EQUAL_UINT(0u, filter.deb.seen);
+
+  // need >= 1 tetap berperilaku seperti sebelumnya.
+  FaDebouncer valid = {};
+  faDebInit(&valid, false, 1);
+  TEST_ASSERT_TRUE(faDebUpdate(&valid, true));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa4_level_key);
   RUN_TEST(test_fa4_highest_active_level_all_combos);
   RUN_TEST(test_fa4_input_active_normal_and_invert);
   RUN_TEST(test_fa4_debouncer_stability);
+  RUN_TEST(test_fa4_zero_need_debouncer_inert);
   RUN_TEST(test_fa4_level_hysteresis);
   RUN_TEST(test_fa4_alarm_outputs);
   RUN_TEST(test_fa4_valid_level_and_debounce_need);

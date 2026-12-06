@@ -60,6 +60,54 @@ void test_fa_status4_golden(void) {
   TEST_ASSERT_EQUAL_STRING(kBasePrefix, buf);
 }
 
+void test_fa_status4_escaped_ssid_golden(void) {
+  FaStatusSnapshot s = makeFourLevelSnapshot();
+  // Tiga kelas byte yang wajib di-escape: tanda kutip, backslash, kontrol.
+  snprintf(s.wifi_ssid, sizeof(s.wifi_ssid), "%s", "Lab\"Room\\5\n\x01");
+  char buf[2048];
+  TEST_ASSERT_TRUE(faStatusJsonRender(&s, buf, sizeof(buf), false));
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"sensor_raw\":2048,\"sensor_v\":1.650,\"wet\":true,\"alarm\":false,"
+      "\"sensor_fault\":false,\"led\":true,\"buzzer\":false,"
+      "\"sensor_on\":2000,\"sensor_off\":1800,"
+      "\"lcd\":true,\"lcd_addr\":\"0x27\",\"uptime_s\":3661,"
+      "\"mode\":\"auto\",\"delay_s\":5,"
+      "\"boot_phase\":\"ready\",\"i2c_devices\":2,\"wifi_state\":\"sta\","
+      "\"ota_enabled\":false,\"mqtt_enabled\":true,\"hist_len\":3,"
+      "\"device_id\":\"a1b2c3\",\"online\":true,\"water_level\":2,"
+      "\"sensors\":{\"level_1\":true,\"level_2\":true,\"level_3\":false,"
+      "\"level_4\":false},"
+      "\"status\":\"SIAGA\",\"timestamp\":\"3661\","
+      "\"wifi\":{\"mode\":\"sta\","
+      "\"ssid\":\"Lab\\\"Room\\\\5\\u000A\\u0001\",\"rssi\":-55},"
+      "\"firmware\":\"v0.2.0\",\"ip\":\"192.0.2.42\"}",
+      buf);
+}
+
+void test_fa_status4_escape_helper_and_overflow(void) {
+  char out[64];
+  TEST_ASSERT_TRUE(faStatusJsonEscape(nullptr, out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING("", out);
+  TEST_ASSERT_TRUE(faStatusJsonEscape("plain", out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING("plain", out);
+  TEST_ASSERT_TRUE(faStatusJsonEscape("a\"b\\c\n\t\x01", out, sizeof(out)));
+  TEST_ASSERT_EQUAL_STRING("a\\\"b\\\\c\\u000A\\u0009\\u0001", out);
+
+  // Bukan truncate: nilai yang tidak muat menggagalkan helper dan render.
+  TEST_ASSERT_FALSE(faStatusJsonEscape("abcd", out, 4));
+  TEST_ASSERT_FALSE(faStatusJsonEscape("\"\"\"\"", out, 4));
+  TEST_ASSERT_FALSE(faStatusJsonEscape("x", out, 0));
+  TEST_ASSERT_FALSE(faStatusJsonEscape("x", nullptr, sizeof(out)));
+
+  FaStatusSnapshot s = makeFourLevelSnapshot();
+  char longId[301];
+  memset(longId, '"', 300);
+  longId[300] = '\0';
+  s.device_id = longId;  // 300 tanda kutip -> 600 byte ter-escape > buffer 256
+  char buf[2048];
+  TEST_ASSERT_FALSE(faStatusJsonRender(&s, buf, sizeof(buf), false));
+}
+
 void test_fa_status4_mqtt_aliases(void) {
   FaStatusSnapshot s = makeFourLevelSnapshot();
   char buf[2048];
@@ -93,6 +141,8 @@ void test_fa_status4_truncation_and_null(void) {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa_status4_golden);
+  RUN_TEST(test_fa_status4_escaped_ssid_golden);
+  RUN_TEST(test_fa_status4_escape_helper_and_overflow);
   RUN_TEST(test_fa_status4_mqtt_aliases);
   RUN_TEST(test_fa_status4_truncation_and_null);
   return UNITY_END();

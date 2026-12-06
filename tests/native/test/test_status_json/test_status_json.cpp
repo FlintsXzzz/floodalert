@@ -42,6 +42,48 @@ void test_fa_status_base_golden(void) {
   TEST_ASSERT_EQUAL_STRING(kBaseGolden, buf);
 }
 
+void test_fa_status_boot_phases_and_ap_state_golden(void) {
+  FaStatusSnapshot s = makeBaseSnapshot();
+  char buf[2048];
+
+  s.boot_phase = FA_STATUS_BOOT_WIFI;
+  TEST_ASSERT_TRUE(faStatusJsonRender(&s, buf, sizeof(buf), false));
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"sensor_raw\":2048,\"sensor_v\":1.650,\"wet\":true,\"alarm\":false,"
+      "\"sensor_fault\":false,\"led\":true,\"buzzer\":false,"
+      "\"sensor_on\":2000,\"sensor_off\":1800,"
+      "\"lcd\":true,\"lcd_addr\":\"0x27\",\"uptime_s\":3661,"
+      "\"mode\":\"auto\",\"delay_s\":5,"
+      "\"boot_phase\":\"wifi\",\"i2c_devices\":2,\"wifi_state\":\"sta\","
+      "\"ota_enabled\":false,\"mqtt_enabled\":true,\"hist_len\":3}",
+      buf);
+
+  s.boot_phase = FA_STATUS_BOOT_I2C;
+  TEST_ASSERT_TRUE(faStatusJsonRender(&s, buf, sizeof(buf), false));
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"sensor_raw\":2048,\"sensor_v\":1.650,\"wet\":true,\"alarm\":false,"
+      "\"sensor_fault\":false,\"led\":true,\"buzzer\":false,"
+      "\"sensor_on\":2000,\"sensor_off\":1800,"
+      "\"lcd\":true,\"lcd_addr\":\"0x27\",\"uptime_s\":3661,"
+      "\"mode\":\"auto\",\"delay_s\":5,"
+      "\"boot_phase\":\"i2c\",\"i2c_devices\":2,\"wifi_state\":\"sta\","
+      "\"ota_enabled\":false,\"mqtt_enabled\":true,\"hist_len\":3}",
+      buf);
+
+  s.boot_phase = FA_STATUS_BOOT_READY;
+  s.net_state = FA_NET_AP;
+  TEST_ASSERT_TRUE(faStatusJsonRender(&s, buf, sizeof(buf), false));
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"sensor_raw\":2048,\"sensor_v\":1.650,\"wet\":true,\"alarm\":false,"
+      "\"sensor_fault\":false,\"led\":true,\"buzzer\":false,"
+      "\"sensor_on\":2000,\"sensor_off\":1800,"
+      "\"lcd\":true,\"lcd_addr\":\"0x27\",\"uptime_s\":3661,"
+      "\"mode\":\"auto\",\"delay_s\":5,"
+      "\"boot_phase\":\"ready\",\"i2c_devices\":2,\"wifi_state\":\"ap\","
+      "\"ota_enabled\":false,\"mqtt_enabled\":true,\"hist_len\":3}",
+      buf);
+}
+
 void test_fa_status_mqtt_aliases(void) {
   FaStatusSnapshot s = makeBaseSnapshot();
   char buf[2048];
@@ -76,6 +118,7 @@ void test_fa_status_null_inputs(void) {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa_status_base_golden);
+  RUN_TEST(test_fa_status_boot_phases_and_ap_state_golden);
   RUN_TEST(test_fa_status_mqtt_aliases);
   RUN_TEST(test_fa_status_truncation);
   RUN_TEST(test_fa_status_null_inputs);

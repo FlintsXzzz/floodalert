@@ -74,6 +74,10 @@ static inline void faDebInit(FaDebouncer *d, bool initial, unsigned int need) {
 
 static inline bool faDebUpdate(FaDebouncer *d, bool raw) {
   if (d == nullptr) return false;
+  // need == 0 berarti belum terinit (atau tidak valid): jangan pernah
+  // mengonfirmasi kandidat atau mengubah state. Struct nol bersifat inert
+  // sampai diinit lewat faDebInit dengan need >= 1.
+  if (d->need == 0u) return d->stable;
   if (raw == d->candidate) {
     ++d->seen;
   } else {
