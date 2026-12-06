@@ -4,8 +4,9 @@
 **FLOODALERT** — proposal Ujian Praktik Fisika Kelompok 2 (SMAN Cahaya Madani
 Banten Boarding School, 2026/2027) + alat peraga peringatan ketinggian air:
 sensor konduktivitas di GPIO34, ESP32 DevKit, LCD 2004 (20x4) I2C, LED
-merah/hijau, buzzer. Satu tingkat peringatan saja: normal atau bahaya; tidak ada
-level WARNING/DANGER tambahan. Semua tegangan/arus/daya/ambang berasal dari
+merah/hijau, buzzer. Mode default satu tingkat peringatan saja: normal atau bahaya; tidak ada
+level WARNING/DANGER tambahan. Mode 4-level opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002)
+menambah label level dari empat elektroda digital GPIO32–35. Semua tegangan/arus/daya/ambang berasal dari
 pengukuran nyata (`docs/calibration.md`).
 
 Repo **sudah pada keselarasan penuh 0.2.0** — proposal, firmware, tes, CI,
@@ -23,7 +24,7 @@ selesai), `AGENTS.md` (instruksi agen + batasan desain yang mengikat).
 - **Firmware:** lapisan glue perangkat keras `FLOODALERT.ino` memanggil logika
   murni tanpa Arduino `logic.h`; mesin status LCD murni `FaLcdState`; histeresis
   satu-tingkat `faWetDecision`; kebijakan output `faOutputPolicy`; `logic4.h`
-  terpisah tidak di-include firmware; MQTT `mqtt.h` di-guard; HTML `web_ui.h`.
+  di-include firmware hanya pada build `FLOODALERT_MODE_4LEVEL`; MQTT `mqtt.h` di-guard; HTML `web_ui.h`.
 - **Mesin status:** transisi murni per mesin di `logic.h` (`faNextSensorState`,
   `faNextAlarm`, `faNextNetState`, `faNextPersist`, `faNextAuthState`,
   `faNextOtaState` B-lite, `faNextMqttState`) dengan kunci Serial
@@ -38,7 +39,7 @@ selesai), `AGENTS.md` (instruksi agen + batasan desain yang mengikat).
   `node --test tests/repo/*.test.js`.
 - **Aturan kontrak yang sering terlewat:** `tests/repo/firmware.test.js` mengunci
   peta pin, kunci NVS `sensor_on`/`sensor_off`/`delay_s`/`mode`, `/api/status`
-  tepat 20 kunci incl `sensor_fault`, `loop()` tanpa `delay()`,
+  tepat 20 kunci mode default (35 gabungan tekstual incl mode 4-level) incl `sensor_fault`, `loop()` tanpa `delay()`,
   `ACTION_GATE_MS = 300UL`, literal `R"slx(...)"` `INDEX_HTML` (literal pertama,
   batas 8192 B) + `CHART_HTML` (batas 4096 B); `/api/config` + `/api/override`
   hanya POST + `faOriginAllowed`; `mqtt.h` utuh di `#if defined(FLOODALERT_ENABLE_MQTT)`;
@@ -47,7 +48,7 @@ selesai), `AGENTS.md` (instruksi agen + batasan desain yang mengikat).
   berkas teks (termasuk `codemap.md`) menolak token komponen proyek pendahulu +
   `batasAir = 1500` (bukan nilai final; perlu marker `bukan nilai final`); JS `function` di HTML satu spasi; placeholder `[Isi]` +
   `[TEMPAT LOGO RESMI SEKOLAH]`; angka RAB `Rp168.000`/`Rp203.000`; baris `function`;
-  `.pio/`, `secrets.h`, `*.stl`, `*.ino.cpp` tidak di-commit.
+  `.pio/`, `secrets.h`, `public_key.h`, `*.stl`, `*.ino.cpp` tidak di-commit.
 - **Hardware gate:** LCD wajib + verifikasi dari foto bagian belakang LCD (LCD
   paralel 16 pin = hentikan, redesain; tidak membuat varian firmware kedua);
   SDA/SCL ≤3,6 V; satu sumber 5 V teratur; pin LCD I2C 0x27/0x3F; `*.stl` tidak
@@ -119,5 +120,5 @@ OTA port 8266; MQTT + 7 entitas Home Assistant opsional.
 | `.github/SECURITY.md` | Kebijakan keamanan (di `.github/`, dikecualikan hygiene + codemap) |
 | `LICENSE` | Lisensi |
 | `README.md` | README akar |
-| `.gitignore` | Pengecualian build/secrets/STL (dilacak codemap) |
+| `.gitignore` | Pengecualian build/secrets/`public_key.h`/STL (dilacak codemap) |
 | `codemap.md` | Peta kode ini |

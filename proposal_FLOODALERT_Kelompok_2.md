@@ -228,7 +228,7 @@ Buzzer aktif menghasilkan bunyi ketika diberi tegangan DC sesuai spesifikasinya.
 
 ## **2.6 ESP32 DevKit dan Tata Letak Pin**
 
-ESP32 DevKit dipilih karena memiliki ADC, beberapa pin digital, dan sudah banyak digunakan pada proyek praktikum. Pin yang dipakai dalam proyek ini adalah GPIO34 untuk pembacaan sensor, GPIO26 untuk LED merah, GPIO27 untuk LED hijau, GPIO25 untuk kendali buzzer, serta GPIO21 (SDA) dan GPIO22 (SCL) untuk LCD I²C. Seluruh komponen harus memiliki GND yang sama. Pin GPIO34 hanya menerima tegangan maksimal 3,3 V dan tidak dapat digunakan sebagai keluaran digital. Apakah LCD memakai adapter I²C atau jalur paralel 16 pin harus diperiksa dari foto bagian belakang LCD sebelum merangkai; pemetaan GPIO21/22 di atas berlaku untuk LCD I²C.
+ESP32 DevKit dipilih karena memiliki ADC, beberapa pin digital, dan sudah banyak digunakan pada proyek praktikum. Pin yang dipakai dalam proyek ini adalah GPIO34 untuk pembacaan sensor, GPIO26 untuk LED merah, GPIO27 untuk LED hijau, GPIO25 untuk kendali buzzer, serta GPIO21 (SDA) dan GPIO22 (SCL) untuk LCD I²C. Seluruh komponen harus memiliki GND yang sama. Pin GPIO34 hanya menerima tegangan maksimal 3,3 V dan tidak dapat digunakan sebagai keluaran digital. Apakah LCD memakai adapter I²C atau jalur paralel 16 pin harus diperiksa dari foto bagian belakang LCD sebelum merangkai; pemetaan GPIO21/22 di atas berlaku untuk LCD I²C. Sebagai pengembangan opsional yang disetujui tim, mode 4-level membaca empat elektroda digital pada GPIO32 (L1), GPIO33 (L2), GPIO34 (L3), dan GPIO35 (L4); pada mode tersebut LED level dan buzzer digerakkan rangkaian transistor papan indikator dan ESP32 hanya membaca level untuk ditampilkan di LCD dan API.
 
 ## **2.7 Spesifikasi Komponen Utama**
 

@@ -7,6 +7,7 @@ dan proyek memakai [Semantic Versioning](https://semver.org/lang/id/).
 ## [Unreleased]
 
 ### Diubah
+- Mode 4-level opsional di balik flag build `FLOODALERT_MODE_4LEVEL` (ADR-0002): baca GPIO32–35 via `logic4.h` (debounce 3×50 ms, deteksi celah sebagai fault, layar LCD level + bilah `[##--]`), tambah 15 kunci dashboard pada `/api/status` (gabungan 35 kunci). Mode default tetap satu tingkat 20 kunci; ESP32 tidak men-drive LED level/buzzer pada mode 4-level (milik hardware papan). Polaritas/titik sadap masih `// VERIFIKASI:` sampai pengukuran `docs/calibration.md` §7.
 - Migrasi LCD 16×2 → 2004 (20×4) pada firmware (konstruktor, empat baris, buffer 21 karakter), dokumentasi, enclosure, dan proposal.
 - Registrasi header HTTP sebelum `server.begin()`; validasi Origin eksak via `faOriginAllowed()`; penulisan konfigurasi/override hanya POST.
 - Startup aman: LED hijau LOW sampai sensor divalidasi.

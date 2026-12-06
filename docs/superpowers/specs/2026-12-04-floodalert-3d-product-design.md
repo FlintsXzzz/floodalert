@@ -1,6 +1,6 @@
 # Desain: Produk 3D FLOODALERT — konsol meja + probe sensor 4-level
 
-Tanggal: 2026-12-04
+Tanggal: 2026-12-04 (revisi 2026-12-05 setelah builder check)
 Status: menunggu persetujuan pengguna
 
 ## Tujuan
@@ -36,17 +36,17 @@ gambar teknik berdimensi, dan STEP bila toolchain B-rep berhasil dijalankan.
   `hardware/enclosure/build/` dan tidak masuk git. Render PNG dan SVG boleh
   di-commit karena bukan artefak cetak.
 - `tests/repo/hygiene.test.js` memindai semua berkas teks kecuali
-  `docs/superpowers`, `.github`, dan `tests/repo`. Dokumen ini aman; berkas
-  baru di `hardware/enclosure/` dan `docs/product/` tidak boleh memuat token
-  proyek pendahulu yang dijaga tes. Jangan menulis nama komponen lama itu di
-  berkas baru.
+  `docs/superpowers`, `.github`, dan `tests/repo`. Berkas baru di
+  `hardware/enclosure/` dan `docs/product/` tidak boleh memuat token proyek
+  pendahulu yang dijaga tes. Jangan menulis nama komponen lama itu di berkas
+  baru.
 - LCD wajib 2004 I²C. LCD paralel 16 pin adalah gate stop; tidak ada varian
   firmware kedua.
 - Tidak ada klaim tahan air, IP, atau keselamatan listrik dari model 3D.
 - Tidak ada CAD terpasang di mesin ini (OpenSCAD, Blender, FreeCAD tidak ada).
   Toolchain harus portable tanpa root. Render yang dihasilkan adalah render
   studio teknis, bukan fotoreal.
-- Lingkungan kerja: WSL, RAM total 3 GB, `/tmp` 1,8 GB. Renders harus dibuat
+- Lingkungan kerja: WSL, RAM total 3 GB, `/tmp` 1,8 GB. Render harus dibuat
   dengan anggaran memori rendah dan jumlah sampel kecil.
 
 ## Non-goal dan anti-goal
@@ -81,14 +81,13 @@ kotak. Opsi 1 dipilih karena keterbacaan panel paling menentukan saat ujian.
 | # | Part | Fungsi | Orientasi cetak |
 |---|------|--------|-----------------|
 | 1 | `body` | bak 5 sisi: lantai, dua dinding samping, atap, dinding belakang; muka depan terbuka dengan rim miring 12° | lantai di meja |
-| 2 | `front_bezel` | bingkai muka 12°, jendela LCD, empat lubang LED, grille buzzer, branding, dudukan LCD di sisi dalam | muka belakang di meja |
+| 2 | `front_bezel` | bingkai muka 12°, jendela LCD, strip output (buzzer + 4 LED), branding, dudukan LCD dan papan output di sisi dalam | muka belakang di meja |
 | 3 | `rear_panel` | penutup belakang 3 mm, slot ventilasi menghadap bawah, lubang gland, alur gasket, 4 sekrup | sisi luar di meja |
-| 4 | `board_tray` | alas ESP32 + dua tiang papan antarmuka, bisa dilepas | datar |
-| 5 | `probe_carrier` | rumah PCB probe: pocket PCB, kait bibir tangki, cap kabel, strain relief | punggung di meja |
-| 6 | `probe_cover` | penutup depan probe dengan empat jendela elektroda | datar |
+| 4 | `board_tray` | alas lepas: empat standoff ESP32 + dua tiang papan antarmuka; bisa diangkat keluar sebagai satu unit | datar |
+| 5 | `probe_frame` | rangka probe: pocket PCB, empat rusuk pemisah jalur, kait bibir tangki, cap kabel, strain relief | punggung di meja |
 
-Enam part. Tidak ada part dekoratif terpisah; branding dicetak sebagai recess
-di bezel.
+Lima part. Tidak ada part dekoratif terpisah; branding dicetak sebagai recess
+di bezel. Tidak ada penutup akses USB terpisah (lihat bagian akses).
 
 ### Geometri nominal
 
@@ -97,56 +96,59 @@ Semua mm. Sumbu: X lebar, Y kedalaman (muka depan di Y=0), Z tinggi.
 | Parameter | Nilai | Catatan |
 |---|---|---|
 | `body_w` | 170 | luar |
-| `body_h` | 125 | tinggi muka depan |
+| `body_h` | 140 | tinggi muka depan |
 | `body_d` | 65 | kedalaman di lantai; menyusut ke atas karena miring 12° |
 | `tilt` | 12° | kemiringan muka depan |
 | `wall` | 2,4 | dinding dan lantai |
-| `bezel_w` / `bezel_h` | 176 / 132 | overhang 3 mm kiri-kanan, 3,5 mm atas-bawah |
+| `bezel_w` / `bezel_h` | 176 / 148 | overhang 3 mm kiri-kanan, 4 mm atas-bawah |
 | `bezel_t` | 4 | tebal pelat muka |
 | `lcd_pcb` | 98 × 60 | 2004 standar, provisional |
 | `lcd_window` | 78 × 28 | area tampilan 76 × 25,2 + 1 mm tiap sisi |
 | `lcd_depth` | 14 | PCB + header + backpack I²C |
-| `led_pitch` | 15 | jarak vertikal antar LED |
+| `outboard` | 80 × 33 | papan output dari foto: buzzer + 4 LED + 4 resistor |
+| `led_pitch` | 14 | jarak LED di papan output, provisional dari rasio foto |
 | `led_hole` | 5,2 | LED 5 mm + clearance |
-| `buzzer_d` | 12,2 | modul bulat |
-| `usb_cut` | 13 × 7 | port USB |
+| `buzzer_d` | 12,2 | modul bulat di papan output |
+| `usb_pocket` | 22 × 16 × 3 | recess akses di dinding kanan |
 | `gland_d` | 12,5 | PG7 |
 | `stand_h` | 10 | tinggi standoff ESP32 dari lantai |
 | `clearance` | 0,35 | toleransi cetak, sama dengan params lama |
 
-Kedalaman bebas di ketinggian LCD (z ≈ 76) adalah
-`65 − 76·tan 12° − 4 ≈ 44,8 mm`. LCD 14 mm menyisakan ± 31 mm untuk kabel dan
-papan. Di atap tersisa ± 35 mm luar / 30 mm dalam: cukup untuk aliran udara,
+Kedalaman bebas di ketinggian LCD (z ≈ 100) adalah
+`65 − 100·tan 12° − 4 ≈ 39,7 mm`. LCD 14 mm menyisakan ± 25 mm untuk kabel dan
+papan. Di atap tersisa ± 30 mm luar / 25 mm dalam: cukup untuk aliran udara,
 tidak untuk komponen.
 
 ### Tata letak internal
 
 - **LCD** menempel di sisi dalam bezel lewat empat standoff M3; modul masuk
   dari rongga belakang. Jendela bezel tidak menutupi PCB, hanya area tampilan.
-- **Papan LED** (80 × 33, sesuai foto) duduk di belakang bezel, sejajar
-  kemiringan, 8 mm di belakang pelat. Empat LED 5 mm masuk ke light guide
-  3 mm di bezel. Dudukan papan memakai lubang slot ± 2 mm supaya LED buatan
-  tangan bisa disejajarkan dengan lubang bezel.
-- **Buzzer** Ø12 × 9,5 menempel di bezel di bawah jendela LCD, dengan ring
-  busa 1 mm; grille berupa 12 lubang Ø2 dalam tiga ring.
+- **Papan output** (80 × 33) menempel di sisi dalam bezel, 8 mm di belakang
+  pelat, di bawah jendela LCD. Buzzer ada di papan itu sendiri (bukan part
+  terpisah di bezel), di ujung kiri; empat LED berjajar di kanannya. Dudukan
+  papan memakai lubang slot ± 2 mm pada dua sumbu supaya LED dan buzzer
+  buatan tangan bisa disejajarkan dengan lubang bezel.
 - **ESP32 DevKit V1 30-pin** tidur di `board_tray` dengan empat standoff 10 mm;
   port USB dan tombol EN/BOOT menghadap dinding kanan.
-- **Papan antarmuka** (70 × 35, empat transistor TO-92) berdiri di sisi dalam
-  panel belakang dengan dua tiang 10 mm, memberi ruang sambungan solder di
-  sisi bawah papan.
-- **Papan output** dan **papan antarmuka** tidak pernah menumpuk dengan LCD:
-  LCD berada di z 32–92 dekat muka, papan antarmuka di z 20–55 dekat belakang.
-- **Kabel sensor** masuk lewat gland di panel belakang bawah-kiri, lalu naik
-  di saluran kiri dengan dua jangkar zip tie sebelum mencapai papan antarmuka.
+- **Papan antarmuka** (70 × 35, empat transistor TO-92) berdiri di ujung kanan
+  `board_tray` dengan dua tiang 10 mm, memberi ruang sambungan solder di sisi
+  bawah papan. Kedua papan elektronik ikut terangkat saat tray dilepas.
+- **Papan output** tetap di bezel karena harus sejajar lubang panel; harness
+  antara tray dan bezel diberi service loop 80 mm agar tray bisa ditarik.
+- **Kabel sensor** masuk lewat gland di panel belakang bawah, lalu naik di
+  saluran kiri dengan dua jangkar zip tie sebelum mencapai papan antarmuka.
+
+Koreksi dari builder check: di draf pertama papan antarmuka diletakkan di panel
+belakang dan buzzer di bezel. Keduanya salah terhadap foto dan menyulitkan
+servis; sekarang papan antarmuka ikut tray dan buzzer tetap di papan output.
 
 ### Panel depan
 
 Urutan dari atas: branding `FLOODALERT` (recess 0,6 mm, tinggi huruf 6 mm),
-jendela LCD, grille buzzer di bawah jendela, dan kolom empat LED di kanan
-jendela dengan label tercetak `L1`–`L4` di samping tiap lubang. Warna LED
-mengikuti foto: bening, kuning, hijau, merah — bukan empat warna berbeda
-seperti contoh prompt. Firmware menentukan arti warna; bezel hanya menyediakan
-lubang dan label.
+jendela LCD, lalu satu strip output di bawahnya. Strip itu memuat grille
+buzzer di kiri dan empat lubang LED di kanan, dengan label `L1`–`L4` tercetak
+di bawah tiap lubang. Warna LED mengikuti foto: bening, kuning, hijau, merah.
+Firmware menentukan arti warna; bezel hanya menyediakan lubang dan label.
 
 Sekrup bezel dipasang dari dalam (empat boss di punggung bezel), jadi muka
 depan tidak menampilkan sekrup.
@@ -154,10 +156,11 @@ depan tidak menampilkan sekrup.
 ### Akses dan servis
 
 - **Panel belakang** dilepas dengan empat sekrup M3; bukaan belakang
-  (165 × 118) cukup untuk mengeluarkan LCD 98 × 60 dan kedua papan.
-- **USB dan tombol** dijangkau lewat recess 22 × 16 di dinding kanan dengan
-  penutup snap-in; penutup punya dua pinhole Ø4 untuk EN/BOOT. Tanpa ini,
-  flashing mengharuskan membuka panel belakang setiap kali.
+  (165 × 133) cukup untuk mengeluarkan LCD 98 × 60 dan tray.
+- **USB dan tombol** dijangkau lewat pocket 22 × 16 × 3 mm di dinding kanan:
+  cutout USB 13 × 7 mm dan dua pinhole Ø3 untuk EN/BOOT. Pocket dibuat recess
+  tanpa penutup terpisah supaya tidak ada part yang hilang saat flashing dan
+  tidak ada risiko salah sejajar.
 - **Gland** PG7 dengan relief tarik internal; kabel tidak boleh menarik
   langsung solder pad.
 - **Gasket** EPDM 1,5 mm opsional di alur panel belakang; model menyediakan
@@ -175,19 +178,22 @@ Jangan menulis "waterproof"/"IP" di dokumen mana pun.
 - PCB 25 × 100 × 1,6 mm; empat jalur tembaga 3 mm, pitch 5 mm, ujung bertangga.
   Ujung jalur adalah titik deteksi; level 1 (air terendah) memakai jalur
   terpanjang.
-- `level_z` adalah parameter, default `[20, 40, 60, 80]` mm dari dasar PCB,
-  mengikuti rasio foto. Untuk kolom air 25 mm (kotak demo 80 × 50 × 30),
-  nilai yang masuk akal `[6, 11, 16, 21]`; keduanya memakai geometri yang sama.
-- Foto menunjukkan dua via di dekat ujung jalur. Model mengasumsikan keduanya
-  menghubungkan jalur balik bersama di sisi belakang PCB; asumsi ini ditandai
-  provisional karena tidak terlihat di foto.
-- `probe_carrier` memegang PCB dengan pocket 1,8 mm, menutup sisi belakang,
-  dan menyediakan kait 12 mm untuk bibir tangki 2 mm plus sekrup penekan M4.
-- `probe_cover` menutup sisi depan tetapi menyisakan empat jendela 5 × 55 mm
-  agar tembaga bersentuhan dengan air.
+- `level_z` adalah parameter, diukur dari **dasar PCB**. Dua set nilai yang
+  didukung: `[20, 40, 60, 80]` untuk PCB 100 mm (sesuai foto), dan
+  `[6, 11, 16, 21]` untuk PCB 45 mm (cocok dengan kolom air 25 mm).
+- `probe_frame` adalah rangka terbuka: PCB dijepit di dua sisi, dengan empat
+  rusuk 1,4 mm di antara jalur. Sisi depan **dan** belakang terbuka di bawah
+  garis air, sehingga jalur balik di sisi belakang (bila ada) tetap basah.
+  Ini menggantikan penutup depan berjendela: jendela 3,6 mm pada pitch 5 mm
+  hanya menyisakan rusuk 1,4 mm, dan menutup sisi belakang bisa mematikan
+  sensor bila bidang balik ikut bekerja.
+- Dua via di foto ditafsirkan sebagai penghubung jalur balik bersama di sisi
+  belakang; asumsi ini provisional. Rangka terbuka membuat model tetap
+  berfungsi untuk kedua tafsiran.
+- Kait 12 mm untuk bibir tangki 2 mm plus sekrup penekan M4; tebal bibir nyata
+  harus diukur.
 - Cap atas memuat gland kabel Ø6, strain relief, dan label level.
-- Posisi nominal: dasar PCB 10 mm di atas dasar tangki, garis air nominal
-  80 mm di atas dasar tangki.
+- Posisi nominal: dasar PCB 10 mm di atas dasar tangki.
 
 ### Instalasi demo
 
@@ -206,15 +212,17 @@ dan kabel — tanpa klaim lingkungan nyata.
 | Kedalaman LCD + backpack | 14 | perkiraan dari foto | kedalaman bodi |
 | ESP32 DevKit V1 30-pin | 52 × 28 × 12 dengan header | datasheet umum | tray, cutout USB |
 | Jarak baris header | 22,86 | standar 0,9 inci | dudukan |
-| Buzzer | Ø12 × 9,5 | foto + umum | grille dan ruang |
 | Papan antarmuka | 70 × 35 | rasio foto | tiang dan ruang solder |
-| Papan output | 80 × 33 | rasio foto | dudukan LED |
-| Probe PCB | 25 × 100 | rasio foto | carrier dan level |
+| Papan output | 80 × 33 | rasio foto | dudukan LED dan buzzer |
+| Pitch LED di papan output | 14 | rasio foto | lubang bezel |
+| Posisi buzzer di papan output | 10 mm dari tepi kiri | rasio foto | grille bezel |
+| Probe PCB | 25 × 100 (atau 45) | rasio foto | carrier dan level |
 | Tangki demo | 80 × 50 × 30 | `params.csv` lama | tinggi level dan render |
 | Ketinggian air maksimum | 25 | asumsi dari tinggi tangki | jumlah level yang bisa dipicu |
 
-Empat ukuran pertama wajib diisi sebelum cetak. Sisanya boleh provisional
-untuk render dan presentasi.
+Empat ukuran pertama wajib diisi sebelum cetak. Dimensi papan (antarmuka,
+output, pitch LED, posisi buzzer) wajib diukur sebelum bezel dicetak. Sisanya
+boleh provisional untuk render dan presentasi.
 
 ## Toleransi, material, dan cetak
 
@@ -224,7 +232,7 @@ untuk render dan presentasi.
 - `body` dicetak lantai di meja; `front_bezel` punggung di meja; `rear_panel`
   sisi luar di meja; part probe datar. Tidak ada part yang butuh support
   penuh; overhang terbesar 12° dari vertikal.
-- Estimasi: bodi ± 9 jam / 120 g, bezel ± 3 jam / 45 g, sisanya ± 4 jam.
+- Estimasi: bodi ± 10 jam / 130 g, bezel ± 3 jam / 45 g, sisanya ± 4 jam.
   Angka ini estimasi, bukan hasil slicer.
 - Semua part muat bed 220 × 220 mm.
 
@@ -233,8 +241,8 @@ untuk render dan presentasi.
 ```
 hardware/enclosure/
   floodalert_enclosure.scad     # sumber parametrik: body, bezel, rear_panel,
-                                # board_tray, probe_carrier, probe_cover,
-                                # assembly(), exploded(), tampilan teknis
+                                # board_tray, probe_frame, assembly(),
+                                # exploded(), tampilan teknis
   params.csv                    # diperbarui: nilai nominal + kolom terukur
   validate.py                   # cek bbox/interferensi dari STL (numpy)
   build/                        # STL, gitignored
@@ -270,12 +278,12 @@ melayang.
 | ESP32 muat | bbox vs rongga | tidak menembus dinding, ≥ 3 mm ke atap |
 | LCD muat | bbox vs bukaan belakang | lewat tanpa memutar miring |
 | LED sejajar | jarak pusat LED ke pusat lubang | ≤ 0,5 mm setelah slot disetel |
-| Buzzer | bbox vs bezel | tidak menekan LCD |
+| Buzzer sejajar | pusat buzzer vs pusat grille | ≤ 0,5 mm setelah slot disetel |
 | USB terjangkau | sumbu port vs cutout | colokan masuk tanpa menyentuh dinding |
 | Kabel sensor | jalur gland ke papan | radius tekuk ≥ 15 mm |
 | Papan antarmuka | ruang solder | ≥ 6 mm di belakang papan |
 | Panel belakang | bukaan vs LCD | LCD keluar tanpa membongkar bezel |
-| Probe | PCB vs cover | tembaga terekspos, PCB tidak bergeser > 0,3 mm |
+| Probe | PCB vs rangka | tembaga terekspos dua sisi, PCB tidak bergeser > 0,3 mm |
 | Cetak | bbox vs bed | semua part ≤ 220 × 220 |
 | Keterbacaan | render depan | label L1–L4 terbaca pada 50% zoom |
 
@@ -283,7 +291,8 @@ melayang.
 
 - Toolchain CAD tidak ada dan harus diunduh; ukuran unduhan dan RAM bisa
   memaksa fallback yang hasilnya lebih sederhana.
-- Dimensi LCD belum diukur; bezel bisa salah dan harus dicetak ulang.
+- Dimensi LCD, papan, dan pitch LED belum diukur; bezel bisa salah dan harus
+  dicetak ulang.
 - Papan buatan tangan tidak presisi; slot LED dan tiang papan harus longgar.
 - Probe 100 mm tidak bisa memicu empat level di tangki 30 mm; ini masalah
   percobaan, bukan masalah cetak, dan harus diputuskan sebelum ujian.

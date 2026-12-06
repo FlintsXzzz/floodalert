@@ -54,7 +54,7 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 ### Pembaruan 2026-11-30 (penghapusan INA219)
 
 - INA219 (0x40) dan telemetri daya/energi dihapus dari firmware, riwayat, ekspor CSV, dashboard, dan discovery MQTT; pengukuran V/I/P kini hanya lewat multimeter sesuai `docs/calibration.md`.
-- `/api/status` memancarkan 20 kunci; discovery Home Assistant memakai 7 entitas.
+- `/api/status` memancarkan 20 kunci; discovery Home Assistant memakai 7 entitas. Mode 4-level (ADR-0002) menambah 15 kunci dashboard pada builder yang sama (gabungan 35 kunci); discovery tetap 7 entitas.
 - `GET /api/history` memakai bentuk `{"t":<detik>,"raw":<adc>,"v":<volt>,"wet":<bool>}` dan `GET /api/export` memakai header CSV `t,raw,v,wet`.
 
 ### Pembaruan 2026-11-30 (antarmuka LCD ASCII dan boot experience)
@@ -65,14 +65,26 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 - Delapan varian seni ASCII 20×4 tersedia lewat `faLcdArtRow()`; semua frame diuji panjangnya dan rentang byte ASCII-nya.
 - Hardware check menampilkan hasil nyata: `ESP32 : OK` hanya bila kode berjalan, `LCD 2004 : OK/NO` dari `lcdOk`, dan `SENSOR : CHECK` sampai validasi selesai. Siap (`STATUS: STANDBY`) hanya setelah sensor divalidasi.
 - Alarm air mendahului splash/boot; sensor rusak tidak pernah ditampilkan sebagai alarm air; `refreshLcd()` tidak memanggil keputusan alarm atau `digitalWrite()`.
-- Tes native 30 kasus (23 lapisan murni + 7 keputusan 4-tingkat dorman di `test_logic4`, tidak dikompilasi ke firmware), tes repo 73 kasus. Ini bukti statis/runtime host, bukan bukti modul LCD fisik; gate LCD tetap PENDING.
+- Tes native 33 kasus (26 lapisan murni + 7 keputusan 4-tingkat dorman di `test_logic4`, tidak dikompilasi ke firmware), tes repo 84 kasus. Ini bukti statis/runtime host, bukan bukti modul LCD fisik; gate LCD tetap PENDING.
 
 ### Pembaruan 2026-11-29 (LCD 2004)
 
 - Firmware memakai `LCD_COLUMNS = 20`, `LCD_ROWS = 4`, dan buffer `char line[21]`; empat baris ditulis ulang setiap detik dengan padding penuh agar karakter lama tidak tersisa.
 - Alamat LCD dipindai otomatis pada 0x27/0x3F; hasil pemindaian dicetak ke Serial Monitor.
-- `server.collectHeaders({"Cookie","Origin","Host"}, 3)` dipanggil sebelum `server.begin()` agar otorisasi berfungsi.
+- `server.collectHeaders` dipanggil sebelum `server.begin()` dengan array nama header agar otorisasi berfungsi: `const char *collectHeaders[] = {"Cookie", "Origin", "Host"}; server.collectHeaders(collectHeaders, 3);`.
 - Validasi Origin memakai helper `faOriginAllowed()` (skema http/https, host persis, port normal) — bukan lagi `endsWith(host)`.
 - Penulisan konfigurasi/override hanya via POST; dashboard memakai POST.
 - LED hijau START LOW dan hanya menyala setelah sensor dinyatakan valid; tidak ada indikasi AMAN sebelum validasi.
 - Enam perintah verifikasi di atas tetap menjadi definisi selesai. Status hardware gate TIDAK berubah karena kompilasi bukan bukti fisik.
+
+### Pembaruan 2026-12-05 (verifikasi audit M-05/M-06/M-10/M-12/M-13/M-14)
+
+- Verifikasi ulang terhadap tree: M-05, M-10, M-12c, dan M-13 terpenuhi; M-06 dan M-14 terpenuhi sebagian (sisa M-06: lock bentuk sumber `originAllowed`/`authorized`/`faPadRow`/`R"slx` di suite repo; sisa M-12a/M-12b/M-14 ditutup perubahan ini — lihat berikut).
+- Hitungan tes pada catatan 2026-11-30 di atas sudah basi: aktual 40 kasus native (27 `test_logic` + 13 `test_logic4`) dan 93 kasus repo setelah tambahan tes penjaga. Angka pada tabel `README.md` kini dijaga tes `tests/repo/regression.test.js` yang menghitung `RUN_TEST(` dan `test(` secara langsung (M-12a/M-12b); mengubah jumlah tes mengharuskan tabel itu diperbarui.
+- Pemindaian `tests/repo/hygiene.test.js` kini mencakup `.github/CODEOWNERS` di samping berkas tanpa ekstensi lain yang diizinkan (M-14); isi `.github` selain CODEOWNERS tetap di luar pindai sebagai riwayat.
+
+### Pembaruan 2026-12-05 (mode 4-level, ADR-0002)
+
+- Mode default tetap satu tingkat (20 kunci). Mode 4-level hanya via flag build `FLOODALERT_MODE_4LEVEL` (per-build, bukan env kelima): `PLATFORMIO_BUILD_FLAGS=-DFLOODALERT_MODE_4LEVEL pio run -d firmware/FLOODALERT -e esp32dev` dan padanan arduino-cli `--build-property "compiler.cpp.extra_flags=-DFLOODALERT_MODE_4LEVEL"`. Kedua mode wajib lulus build.
+- Pada mode 4-level ESP32 hanya membaca GPIO32–35; LED level dan buzzer milik hardware papan indikator dan tidak di-drive firmware. Deteksi celah (kering di bawah basah) tampil sebagai fault di LCD, bukan dibulatkan diam-diam.
+- Hardware gate mode 4-level PENDING sampai pengukuran `docs/calibration.md` §7 dicatat (kontinuitas, tegangan kolektor kering/basah ≤3,3 V di GPIO atau pembagi tegangan, polaritas per input, SDA/SCL ≤3,6 V). Kompilasi lolos bukan bukti gate ini.

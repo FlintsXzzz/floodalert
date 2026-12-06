@@ -1,5 +1,12 @@
 # Rencana Migrasi FLOODALERT 4-Level (disetujui 2026-12-01)
 
+> **Koreksi status 2026-12-05 — historis, tidak disetujui / ditolak.**
+> Dokumen ini adalah rencana historis, bukan instruksi atau kontrak aktif. Klaim izin dan persetujuan di bawah adalah kutipan konteks pada waktu pembuatan, bukan persetujuan saat ini untuk migrasi. Kontrak proyek tetap satu tingkat peringatan (normal atau bahaya), tanpa NORMAL/WASPADA/SIAGA/BAHAYA tambahan; `AGENTS.md`, `docs/QUALITY-BAR.md`, firmware, dan tes kanonis lebih tinggi dari rencana ini.
+>
+> Rekonsiliasi resmi dicatat di [`docs/adr/ADR-0001-satu-tingkat-peringatan-logic4.md`](../../adr/ADR-0001-satu-tingkat-peringatan-logic4.md): rencana empat-level dinyatakan **tidak disetujui / ditolak** untuk kontrak aktif; artefak `firmware/FLOODALERT/logic4.h` dan `tests/native/test/test_logic4/test_logic4.cpp` yang dorman tidak disertakan firmware, dan kelulusan `test_logic4` bukan bukti migrasi. Penghapusan artefak dorman tidak otomatis; pemilik harus memutuskan terpisah. Migrasi empat-level hanya boleh berjalan dengan persetujuan pemilik eksplisit yang baru serta pembaruan kontrak dan verifikasi.
+>
+> Koreksi ini tidak menghapus atau menulis ulang isi rencana historis di bawahnya.
+
 ## Keputusan pengguna
 
 - **BLOCKER 1 → Migrasi penuh 4-level.** Pengguna menyetujui pembongkaran batasan

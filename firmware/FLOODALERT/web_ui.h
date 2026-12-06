@@ -37,7 +37,7 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
 <button id="m-silent" onclick="act('silent')">Senyap</button>
 <button id="m-test" onclick="act('test')">Uji</button>
 </nav></div>
-<footer>Semua data berasal dari pembacaan sensor perangkat. Enroll: kirim POST ke / dengan field t=&lt;token&gt;</footer>
+<footer>Semua data berasal dari pembacaan sensor perangkat. Enroll: POST text/plain ke / dengan badan &lt;token&gt;</footer>
 <script>
  const $ = (id) => document.getElementById(id);
  function paint(s) {
@@ -54,9 +54,9 @@ footer{color:#71808f;font-size:12px;margin-top:18px}
  }
  function act(mode, retried) {
   fetch('/api/override', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'mode=' + encodeURIComponent(mode)}).then((r) => {
-   if (r.status === 429 && !retried) setTimeout(() => act(mode, true), 350);
-   return r.json();
-  }).then((j) => { if (j && j.mode) paint(j); }).catch(() => {});
+   if (r.status === 429 && !retried) { setTimeout(() => act(mode, true), 350); return false; }
+   return r.ok;
+  }).then((ok) => { if (ok) poll(); }).catch(() => {});
  }
  function poll() { fetch('/api/status').then((r) => r.json()).then(paint).catch(() => {}); }
  poll(); setInterval(poll, 1000);

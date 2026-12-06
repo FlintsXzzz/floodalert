@@ -23,6 +23,7 @@ setiap pembacaan di proposal Lampiran 1–3 sebelum menentukan ambang akhir.
    tidak berkedip di sekitar batas.
 4. Isi nilai hasil kalibrasi ke konfigurasi firmware dan verifikasi ulang lima
    kali naik-turun. Hanya ada satu tingkat peringatan: aman atau bahaya.
+   (Mode 4-level memakai jalur digital terpisah — lihat §7.)
 5. Jika sensor terbaca terbalik (logika modul berbeda), aktifkan
    `FLOODALERT_SENSOR_INVERT` saat kompilasi dan ulangi langkah 2–4.
 
@@ -79,3 +80,52 @@ Sebelum merangkai, periksa bagian belakang LCD: pastikan modul bertanda 2004 dan
 4. Catat alamat LCD hasil pemindaian ke tabel pengukuran. Status ini tetap PENDING sampai dicatat dari perangkat nyata.
 
 Nilai `SENSOR_ON`/`SENSOR_OFF` tidak boleh diambil dari tegangan hasil konversi ADC; keduanya berasal dari pengukuran basah/kering pada prosedur di atas.
+
+## 7. Verifikasi wiring mode 4-level dengan multimeter
+
+Mode 4-level (`FLOODALERT_MODE_4LEVEL`) membaca empat elektroda digital.
+Buzzer dan LED level digerakkan rangkaian transistor di papan indikator —
+**ESP32 tidak meng-drive keduanya** — sehingga firmware hanya perlu titik
+sadap baca yang aman. Semua langkah di bawah wajib dicatat di tabel; selama
+kolom hasil masih kosong, statusnya PENDING dan konfigurasi firmware memakai
+komentar `// VERIFIKASI:`.
+
+### 7.1 Kontinuitas kabel sensor ke pin ESP32
+
+| Jalur | Kabel | Pin ESP32 | Hasil |
+| ----- | ----- | --------- | ----- |
+| L1 (hijau, jalur terpanjang) | continuity kabel ke header | GPIO32 | \[Isi\] |
+| L2 (kuning) | continuity kabel ke header | GPIO33 | \[Isi\] |
+| L3 (oranye) | continuity kabel ke header | GPIO34 | \[Isi\] |
+| L4 (merah, jalur terpendek) | continuity kabel ke header | GPIO35 | \[Isi\] |
+| COM (cokelat, sepanjang papan) | catat tersambung ke mana | — | \[Isi\] |
+
+Ukur dengan daya mati. Pastikan tidak ada hubungan pendek antarjalur dan
+tidak ada jalur yang tertukar sebelum catu dinyalakan.
+
+### 7.2 Skema sadapan rangkaian transistor ke GPIO32–35
+
+Jangan menyadap langsung dari elektroda/basis: sambungan basis–emitor
+menjepit tegangan di sekitar 0,7 V, terlalu rendah untuk dibaca sebagai HIGH.
+Titik sadap yang direncanakan adalah **kolektor tiap transistor** (sisi LED),
+yang kemungkinan aktif-LOW saat basah — tetapi ini asumsi brief, bukan fakta
+pengukuran. Firmware memakai `invert=true` untuk asumsi tersebut dengan
+komentar `// VERIFIKASI:` sampai polaritas tiap input diukur pada 7.3.
+
+### 7.3 Tegangan di titik sadap dan di pin GPIO
+
+Untuk tiap kanal L1–L4, ukur terhadap GND:
+
+1. Kondisi kering: tegangan kolektor dan tegangan yang sampai di pin GPIO.
+2. Kondisi basah (elektroda dicelup): tegangan yang sama.
+3. Tegangan catu rangkaian transistor (5 V atau 3,3 V) — catat dari pengukuran,
+   bukan dari asumsi label papan.
+4. Tegangan SDA/SCL saat bus aktif; keduanya wajib ≤3,6 V (lihat §6).
+
+**Gate:** tegangan di GPIO32–35 wajib ≤3,3 V pada kedua kondisi. Bila
+tegangan kolektor melebihi 3,3 V, setiap jalur wajib lewat pembagi tegangan
+(misalnya 10 kΩ/20 kΩ) sebelum masuk GPIO; jangan mengandalkan clamp pin.
+GPIO34/GPIO35 adalah input-only tanpa pull internal — catat apakah sudah ada
+resistor pull eksternal pada rangkaian nyata. Hasil ukur polaritas per kanal
+menentukan nilai `invert` di `FaInputConfig` firmware; perbarui komentar
+`// VERIFIKASI:` menjadi hasil pengukuran setelah dicatat.

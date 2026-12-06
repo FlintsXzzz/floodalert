@@ -12,8 +12,8 @@ const ino = fs.readFileSync(path.join(root, 'firmware', 'FLOODALERT', 'FLOODALER
 const webui = fs.readFileSync(path.join(root, 'firmware', 'FLOODALERT', 'web_ui.h'), 'utf8');
 const logic = fs.readFileSync(path.join(root, 'firmware', 'FLOODALERT', 'logic.h'), 'utf8');
 const nativeTest = fs.readFileSync(path.join(root, 'tests', 'native', 'test', 'test_logic', 'test_logic.cpp'), 'utf8');
-// File wajib ada (readFileSync melempar bila hilang); kontennya tidak dipakai di sini.
-fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+// README dipakai tes penjaga endpoint + hitungan tes di bawah (M-12).
+const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
 fs.readFileSync(path.join(root, '.github', 'SECURITY.md'), 'utf8');
 
 function section(source, start, end) {
@@ -243,6 +243,38 @@ test('perpustakaan seni ASCII mencakup delapan varian 20x4', () => {
     assert.match(logic, new RegExp(name));
   }
   assert.match(logic, /enum FaLcdArt \{/);
+});
+
+test('README mendokumentasikan endpoint tulis POST-only (M-12a)', () => {
+  assert.ok(!/`GET \/api\/override\?mode/.test(readme),
+    'README masih mendokumentasikan GET /api/override; firmware hanya menerima POST (405)');
+  assert.match(readme, /`POST \/api\/override\?mode=/);
+  assert.match(readme, /POST-only/);
+});
+
+test('README menyebut hitungan tes yang sesuai aktual (M-12b)', () => {
+  const repoCount = fs.readdirSync(path.join(root, 'tests', 'repo'))
+    .filter((name) => name.endsWith('.test.js'))
+    .reduce((total, name) => {
+      const src = fs.readFileSync(path.join(root, 'tests', 'repo', name), 'utf8');
+      return total + (src.match(/^test\(/gm) || []).length;
+    }, 0);
+  const nativeCount = ['test_logic', 'test_logic4'].reduce((total, suite) => {
+    const src = fs.readFileSync(
+      path.join(root, 'tests', 'native', 'test', suite, `${suite}.cpp`), 'utf8');
+    return total + (src.match(/RUN_TEST\(/g) || []).length;
+  }, 0);
+  const statedNative = Number(readme.match(/(\d+) tes Unity/)[1]);
+  const statedRepo = Number(readme.match(/(\d+) tes Node/)[1]);
+  assert.equal(statedNative, nativeCount,
+    `README menyebut ${statedNative} tes Unity, aktual ${nativeCount} RUN_TEST`);
+  assert.equal(statedRepo, repoCount,
+    `README menyebut ${statedRepo} tes Node, aktual ${repoCount} test()`);
+});
+
+test('hygiene memindai .github/CODEOWNERS (M-14)', () => {
+  const hygiene = fs.readFileSync(path.join(root, 'tests', 'repo', 'hygiene.test.js'), 'utf8');
+  assert.match(hygiene, /CODEOWNERS/);
 });
 
 test('CI tidak lagi memasang pustaka INA219', () => {

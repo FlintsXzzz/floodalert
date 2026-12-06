@@ -432,6 +432,42 @@ void test_fa_valid_threshold(void) {
   TEST_ASSERT_FALSE(faValidThreshold(1000, -1));
 }
 
+// --- strict integer parser (konfigurasi) ------------------------------------
+void test_fa_parse_strict_int(void) {
+  int out = -777;
+  TEST_ASSERT_TRUE(faParseStrictInt("2000", &out));
+  TEST_ASSERT_EQUAL_INT(2000, out);
+  TEST_ASSERT_TRUE(faParseStrictInt("0", &out));
+  TEST_ASSERT_EQUAL_INT(0, out);
+  TEST_ASSERT_TRUE(faParseStrictInt("-1", &out));
+  TEST_ASSERT_EQUAL_INT(-1, out);
+  TEST_ASSERT_TRUE(faParseStrictInt("+42", &out));
+  TEST_ASSERT_EQUAL_INT(42, out);
+  TEST_ASSERT_TRUE(faParseStrictInt("2147483647", &out));
+  TEST_ASSERT_EQUAL_INT(INT_MAX, out);
+  TEST_ASSERT_TRUE(faParseStrictInt("-2147483648", &out));
+  TEST_ASSERT_EQUAL_INT(INT_MIN, out);
+  // Penolakan: kosong/null/tanda saja.
+  out = -777;
+  TEST_ASSERT_FALSE(faParseStrictInt("", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt(nullptr, &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("-", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("+", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("2000", nullptr));
+  TEST_ASSERT_EQUAL_INT(-777, out);
+  // Penolakan: sampah di mana pun, spasi, overflow.
+  TEST_ASSERT_FALSE(faParseStrictInt("2000junk", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("junk2000", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt(" 2000", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("2000 ", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("20 00", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("2.5", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("2147483648", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("-2147483649", &out));
+  TEST_ASSERT_FALSE(faParseStrictInt("99999999999999999999999", &out));
+  TEST_ASSERT_EQUAL_INT(-777, out);
+}
+
 // --- fixed sample window (median-5, hanya saat penuh) ----------------------
 void test_fa_sample_window(void) {
   FaSampleWindow w;
@@ -496,6 +532,16 @@ void test_fa_auth_helpers(void) {
   TEST_ASSERT_TRUE(faTokenEquals("aabbccddeeff", "aabbccddeeff"));
   TEST_ASSERT_FALSE(faTokenEquals("aabbccddeeff", "aabbccddee00"));
   TEST_ASSERT_FALSE(faTokenEquals(nullptr, "aabbccddeeff"));
+  // Empty tokens are never accepted; padded fixed-width compare keeps length
+  // differences from being treated as a match.
+  TEST_ASSERT_FALSE(faTokenEquals("", ""));
+  TEST_ASSERT_FALSE(faTokenEquals("", "abc"));
+  TEST_ASSERT_FALSE(faTokenEquals("abc", "abcd"));
+  char longA[FA_TOKEN_MAX_LEN + 2];
+  char longB[FA_TOKEN_MAX_LEN + 2];
+  memset(longA, 'a', sizeof(longA) - 1); longA[sizeof(longA) - 1] = '\0';
+  memset(longB, 'a', sizeof(longB) - 1); longB[sizeof(longB) - 1] = '\0';
+  TEST_ASSERT_FALSE(faTokenEquals(longA, longB));  // overlong -> reject
   TEST_ASSERT_TRUE(faValidCookieValue("aabbccddeeff", 64));
   TEST_ASSERT_FALSE(faValidCookieValue("aabbccddeeff;drop", 64));
   TEST_ASSERT_FALSE(faValidCookieValue("0123456789", 5));  // overlong -> reject
@@ -623,6 +669,66 @@ static void test_fa_origin_allowed() {
   TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1", ""));
   TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:8080", "192.168.1.1"));
   TEST_ASSERT_FALSE(faOriginAllowed("not-a-url", "192.168.1.1"));
+  // Explicit invalid ports must be rejected, not replaced by the scheme default.
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:99999", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:65536", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:0", "192.168.1.1"));
+  TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:000080", "192.168.1.1"));
+}
+
+static void test_fa_port_security() {
+  unsigned port = 12345;
+  TEST_ASSERT_TRUE(faParsePort("80", 2, &port));
+  TEST_ASSERT_EQUAL_UINT(80u, port);
+  TEST_ASSERT_TRUE(faParsePort("65535", 5, &port));
+  TEST_ASSERT_EQUAL_UINT(65535u, port);
+  TEST_ASSERT_FALSE(faParsePort("65536", 5, &port));
+  TEST_ASSERT_FALSE(faParsePort("99999", 5, &port));
+  TEST_ASSERT_FALSE(faParsePort("000080", 6, &port));  // overlong
+  TEST_ASSERT_FALSE(faParsePort("12x4", 4, &port));
+  TEST_ASSERT_FALSE(faParsePort("", 0, &port));
+  TEST_ASSERT_FALSE(faParsePort("0", 1, &port));
+  TEST_ASSERT_FALSE(faParsePort(nullptr, 3, &port));
+  // Wrapper must fall back on any invalid port.
+  TEST_ASSERT_EQUAL_UINT(80u, faPortNumber("abc", 3, 80u));
+  TEST_ASSERT_EQUAL_UINT(80u, faPortNumber(nullptr, 0, 80u));
+  TEST_ASSERT_EQUAL_UINT(443u, faPortNumber("65536", 5, 443u));
+}
+
+static void test_fa_token_and_ap_policy() {
+  TEST_ASSERT_TRUE(faValidConfiguredToken("0123456789abcdef0123456789abcdef"));
+  TEST_ASSERT_FALSE(faValidConfiguredToken("short"));
+  TEST_ASSERT_FALSE(faValidConfiguredToken(""));
+  TEST_ASSERT_FALSE(faValidConfiguredToken(nullptr));
+  TEST_ASSERT_FALSE(faValidConfiguredToken("0123456789abcdef0123456789abcde!"));
+  TEST_ASSERT_TRUE(faValidApPass("Rand0mAP!Pass"));
+  TEST_ASSERT_FALSE(faValidApPass("short"));
+  TEST_ASSERT_FALSE(faValidApPass("aaaaaaaaaa"));
+  TEST_ASSERT_FALSE(faValidApPass(nullptr));
+  uint8_t bytes[16];
+  for (size_t i = 0; i < sizeof(bytes); ++i) bytes[i] = (uint8_t)i;
+  char hex[33];
+  TEST_ASSERT_TRUE(faBytesToHex(bytes, sizeof(bytes), hex, sizeof(hex)));
+  TEST_ASSERT_EQUAL_STRING("000102030405060708090a0b0c0d0e0f", hex);
+  char tiny[4];
+  TEST_ASSERT_FALSE(faBytesToHex(bytes, sizeof(bytes), tiny, sizeof(tiny)));
+}
+
+static void test_fa_appendf_sentinel() {
+  char buf[8];
+  // Ambiguous-old behaviour: an empty append must be distinguishable from a
+  // truncation error, so the sentinel is not 0.
+  TEST_ASSERT_EQUAL_size_t(0u, faAppendf(buf, sizeof(buf), 0, ""));
+  TEST_ASSERT_TRUE(faAppendf(buf, sizeof(buf), 0, "toolonger") == FA_APPEND_FAIL);
+  TEST_ASSERT_TRUE(faAppendf(nullptr, sizeof(buf), 0, "x") == FA_APPEND_FAIL);
+  TEST_ASSERT_EQUAL_size_t(3u, faAppendf(buf, sizeof(buf), 0, "abc"));
+  TEST_ASSERT_EQUAL_size_t(5u, faAppendf(buf, sizeof(buf), 3, "de"));
+  // sw_version in discovery follows the pinned firmware release.
+  size_t count = 0;
+  const FaMqttEntity *entities = faMqttEntities(&count);
+  char cfg[1024];
+  TEST_ASSERT_TRUE(faBuildDiscoveryConfig(&entities[0], "ab12cd", cfg, sizeof(cfg)) > 0);
+  TEST_ASSERT_NOT_NULL(strstr(cfg, "\"sw_version\":\"v0.2.0\""));
 }
 
 static void test_fa_pad_row() {
@@ -764,6 +870,7 @@ int main() {
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);
   RUN_TEST(test_fa_valid_threshold);
+  RUN_TEST(test_fa_parse_strict_int);
   RUN_TEST(test_fa_sample_window);
   RUN_TEST(test_fa_auth_backoff);
   RUN_TEST(test_fa_valid_ota_pass);
@@ -772,6 +879,9 @@ int main() {
   RUN_TEST(test_fa_mode_helpers);
   RUN_TEST(test_fa_mqtt_contract);
   RUN_TEST(test_fa_origin_allowed);
+  RUN_TEST(test_fa_port_security);
+  RUN_TEST(test_fa_token_and_ap_policy);
+  RUN_TEST(test_fa_appendf_sentinel);
   RUN_TEST(test_fa_pad_row);
   RUN_TEST(test_fa_lcd_spinner_frames);
   RUN_TEST(test_fa_lcd_state_priority);

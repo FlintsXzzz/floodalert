@@ -71,3 +71,68 @@ test('CI menjaga plafon flash 90% di setiap env', () => {
   assert.equal((ci.match(/p > 90\.0/g) || []).length, 1);
   assert.match(ci, /test "\$pct" -le 90/);
 });
+
+test('MQTT opsional: kredensial terpisah, TLS terverifikasi, client id non-MAC', () => {
+  assert.match(mqtt, /FLOODALERT_MQTT_USER/);
+  assert.match(mqtt, /FLOODALERT_MQTT_PASS/);
+  assert.match(mqtt, /faMqttClient\.connect\(faMqttClientId, FA_MQTT_USER, FA_MQTT_PASS/);
+  // Default tanpa kredensial tetap mode broker plaintext tes.
+  assert.match(mqtt, /static const char \*const FA_MQTT_USER = nullptr/);
+  assert.match(mqtt, /FA_MQTT_PORT = 1883u/);
+  // TLS wajib memverifikasi CA; setInsecure tidak pernah dipakai.
+  assert.match(mqtt, /#if defined\(FLOODALERT_MQTT_TLS\)/);
+  assert.match(mqtt, /setCACert\(FA_MQTT_CA_CERT\)/);
+  assert.doesNotMatch(mqtt, /setInsecure\(/);
+  assert.match(mqtt, /FA_MQTT_PORT = 8883u/);
+  // Client id acak per boot, bukan MAC, dan token dashboard tidak dipakai.
+  assert.match(mqtt, /floodalert-%08" PRIx32 "%08" PRIx32 "%08" PRIx32 "%08" PRIx32/);
+  assert.doesNotMatch(mqtt, /snprintf\(faMqttClientId, sizeof\(faMqttClientId\), "floodalert-%s"/);
+  assert.doesNotMatch(mqtt, /tokenValue|FA_MQTT_USER\[\] = FLOODALERT_TOKEN/);
+});
+
+test('M-16 nilai balik publish() status online LWT diperiksa, tidak diabaikan', () => {
+  const start = mqtt.indexOf('static bool faMqttConnect()');
+  const end = mqtt.indexOf('// Dipanggil dari loop()');
+  assert.ok(start >= 0 && end > start, 'faMqttConnect() tidak ditemukan');
+  const fn = mqtt.slice(start, end);
+  // Nilai balik publish dicek; topic, payload "online", retained tidak berubah.
+  assert.match(fn, /if \(!faMqttClient\.publish\(faMqttWillTopic, "online", true\)\)/);
+  // Kegagalan disurfacekan (pola failures / return bool), tidak senyap.
+  assert.match(fn, /failures/);
+  // Tidak ada lagi pemanggilan publish LWT online yang diabaikan polos.
+  assert.doesNotMatch(fn, /^\s*faMqttClient\.publish\(faMqttWillTopic, "online", true\);\s*$/m);
+  // Semantik will-topic LWT connect() tidak berubah.
+  assert.match(fn, /faMqttWillTopic, 0, true, "offline"/);
+  // Kontrak: faMqttAnnounce (bool) dan faMqttConnect (bool); connect gagal bila
+  // publish online atau pengumuman discovery gagal, lalu disconnect.
+  assert.match(mqtt, /static bool faMqttAnnounce\(\)/);
+  assert.match(fn, /if \(!faMqttAnnounce\(\)\) \+\+failures;/);
+  assert.match(fn, /faMqttClient\.disconnect\(\);/);
+  assert.match(fn, /return false;/);
+  const announce = mqtt.slice(mqtt.indexOf('static bool faMqttAnnounce()'),
+                               mqtt.indexOf('// LWT dipasang'));
+  assert.match(announce, /\+\+failures; continue;/);
+  assert.match(announce, /return failures == 0;/);
+  assert.match(announce, /count - \(size_t\)failures/);
+  assert.doesNotMatch(announce, /Serial\.print\(count\)/);
+  assert.match(mqtt, /static bool faMqttConnect\(\)/);
+});
+
+test('M-16 nilai balik publish() telemetri diperiksa, tidak diabaikan', () => {
+  const start = mqtt.indexOf('static void mqttLoop()');
+  assert.ok(start >= 0, 'mqttLoop() tidak ditemukan');
+  const fn = mqtt.slice(start);
+  // buildStatusJson call tidak diubah; hanya-publish-bila-builder-true dipertahankan.
+  assert.match(fn, /if \(buildStatusJson\(payload, sizeof\(payload\), true\)\)/);
+  const gateAt = fn.indexOf('if (buildStatusJson(payload, sizeof(payload), true))');
+  const pubAt = fn.indexOf('faMqttClient.publish(faMqttTeleTopic, payload)');
+  assert.ok(gateAt >= 0 && pubAt > gateAt, 'publish telemetri harus di dalam gerbang buildStatusJson');
+  // Sukses hanya bila publish() true; hasilnya diperiksa, tidak diabaikan.
+  assert.match(fn, /if \(!faMqttClient\.publish\(faMqttTeleTopic, payload\)\)/);
+  assert.doesNotMatch(fn, /^\s*faMqttClient\.publish\(faMqttTeleTopic, payload\);\s*$/m);
+  // Kegagalan disurfacekan (pola failures / return bool), tidak senyap.
+  assert.match(fn, /failures/);
+  // Topic + payload tidak berubah; JSON tidak ditulis ulang.
+  assert.match(fn, /faMqttTeleTopic/);
+  assert.doesNotMatch(fn, /snprintf\(payload/);
+});

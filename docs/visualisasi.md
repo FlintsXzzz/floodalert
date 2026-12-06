@@ -36,7 +36,7 @@ flowchart TD
  O --> P
  P --> T["tulis GPIO26/27/25"]
  T --> U["LCD: AIR TINGGI! lebih utama, lalu SENSOR?, lalu STATUS: AMAN"]
- U --> V["status JSON 20 kunci termasuk sensor_fault"]
+ U --> V["status JSON 20 kunci termasuk sensor_fault (35 gabungan mode 4-level)"]
 ```
 
 Catatan penting: gangguan sensor **tidak** mematikan keputusan bahaya. Bacaan
