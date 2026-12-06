@@ -25,6 +25,14 @@ selesai), `AGENTS.md` (instruksi agen + batasan desain yang mengikat).
   murni tanpa Arduino `logic.h`; mesin status LCD murni `FaLcdState`; histeresis
   satu-tingkat `faWetDecision`; kebijakan output `faOutputPolicy`; `logic4.h`
   di-include firmware hanya pada build `FLOODALERT_MODE_4LEVEL`; MQTT `mqtt.h` di-guard; HTML `web_ui.h`.
+- **Mesin status:** transisi murni per mesin di `logic.h` (`faNextSensorState`,
+  `faNextAlarm`, `faNextNetState`, `faNextPersist`, `faNextAuthState`,
+  `faNextOtaState` B-lite, `faNextMqttState`) dengan kunci Serial
+  `fa...StateKey()`; LCD `FaLcdState` dan `BootPhase` dipertahankan apa
+  adanya. Tabel transisi lengkap per mesin ada di subsection
+  "Mesin status murni" pada `firmware/FLOODALERT/codemap.md`; nilai enum tak
+  dikenal pada semua kunci state didefaultkan secara aman dan teruji di
+  `tests/native`.
 - **Verifikasi = enam perintah** di `docs/QUALITY-BAR.md` (tidak mengarang
   perintah lain); env PlatformIO **sequential**; compile lolos bukan bukti
   fisik — hardware gate hanya dengan bukti pengukuran nyata; fast loop

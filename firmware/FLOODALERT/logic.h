@@ -143,6 +143,213 @@ static inline bool faSensorValid(int raw) {
   return v > FA_SENSOR_RAIL_LSB && v < (FA_ADC_MAX - FA_SENSOR_RAIL_LSB);
 }
 
+// Sensor health as an explicit state. The transition has no memory: the
+// current state is accepted for interface symmetry (and future debouncing)
+// but the result depends only on the latest reading, exactly as the
+// boolean predicate did before.
+enum FaSensorState { FA_SENSOR_VALID, FA_SENSOR_FAULT };
+
+static inline FaSensorState faNextSensorState(FaSensorState current, int raw) {
+  (void)current;
+  return faSensorValid(raw) ? FA_SENSOR_VALID : FA_SENSOR_FAULT;
+}
+
+static inline const char *faSensorStateKey(FaSensorState state) {
+  return state == FA_SENSOR_VALID ? "valid" : "fault";
+}
+
+// Alarm hold as an explicit state. ACTIVE means the trigger (wet now, or
+// TEST mode) is present; HOLD is the projection of the latched alarm while
+// the trigger is gone but the hold delay has not elapsed; IDLE otherwise.
+// The caller derives alarmOn from state != IDLE, preserving the exact
+// boolean semantics this replaces. Sensor fault is deliberately NOT an
+// input: fault neither raises nor clears an alarm.
+enum FaAlarmState { FA_ALARM_IDLE, FA_ALARM_ACTIVE, FA_ALARM_HOLD };
+
+struct FaAlarmStateData {
+  FaAlarmState state;
+  unsigned long lastWetMs;
+};
+
+static inline FaAlarmStateData faNextAlarm(FaAlarmStateData current, bool wet,
+                                           int mode, unsigned long delayS,
+                                           unsigned long nowMs) {
+  FaAlarmStateData next = current;
+  if (wet) next.lastWetMs = nowMs;
+  if (wet || mode == FA_MODE_TEST) {
+    next.state = FA_ALARM_ACTIVE;
+  } else if (current.state != FA_ALARM_IDLE) {
+    // Truncate to 32 bits so host tests reproduce ESP32 millis() rollover.
+    const unsigned long elapsed =
+        (unsigned long)(uint32_t)(nowMs - next.lastWetMs);
+    next.state = elapsed >= delayS * 1000UL ? FA_ALARM_IDLE : FA_ALARM_HOLD;
+  } else {
+    next.state = FA_ALARM_IDLE;
+  }
+  return next;
+}
+
+static inline const char *faAlarmStateKey(FaAlarmState state) {
+  switch (state) {
+    case FA_ALARM_ACTIVE: return "active";
+    case FA_ALARM_HOLD: return "hold";
+    default: return "idle";
+  }
+}
+
+// Network bootstrap as an explicit state. Pure transition only: the caller
+// owns WiFi.mode/begin, mDNS, AP startup, and the timeout clock. Once STA
+// or AP is reached the state is terminal here (no roaming model), matching
+// the previous behaviour. Connected takes precedence over timedOut,
+// matching the previous if/else-if order in loop().
+enum FaNetState { FA_NET_CONNECTING, FA_NET_STA, FA_NET_AP };
+
+static inline FaNetState faNextNetState(FaNetState current, bool connected,
+                                        bool timedOut) {
+  if (current != FA_NET_CONNECTING) return current;
+  if (connected) return FA_NET_STA;
+  if (timedOut) return FA_NET_AP;
+  return FA_NET_CONNECTING;
+}
+
+static inline const char *faNetStateKey(FaNetState state) {
+  switch (state) {
+    case FA_NET_STA: return "sta";
+    case FA_NET_AP: return "ap";
+    default: return "connecting";
+  }
+}
+
+// Persistence cadence as an explicit state. Pure projection only: the
+// caller owns Preferences, the persisted mirrors, and every NVS write.
+// Dirty flags are recomputed from the caller's mirror comparison on each
+// call (replace, not sticky), so a mirror updated by an immediate save
+// outside this transition clears the projection on the next call. SAVING
+// is transient: entering it records the save epoch and clears the flags;
+// the following call with no changes reports CLEAN. Elapsed time is
+// truncated to 32 bits so host tests reproduce ESP32 millis() rollover.
+enum FaPersistState { FA_PERSIST_CLEAN, FA_PERSIST_DIRTY, FA_PERSIST_SAVING };
+
+struct FaPersistStateData {
+  FaPersistState state;
+  bool dirtyOn;
+  bool dirtyOff;
+  bool dirtyDelay;
+  bool dirtyMode;
+  unsigned long lastSavedMs;
+};
+
+static inline FaPersistStateData faNextPersist(FaPersistStateData current,
+                                               bool onChanged, bool offChanged,
+                                               bool delayChanged,
+                                               bool modeChanged,
+                                               unsigned long nowMs,
+                                               unsigned long saveMs) {
+  FaPersistStateData next = current;
+  next.dirtyOn = onChanged;
+  next.dirtyOff = offChanged;
+  next.dirtyDelay = delayChanged;
+  next.dirtyMode = modeChanged;
+  const bool anyDirty = onChanged || offChanged || delayChanged || modeChanged;
+  const unsigned long elapsed =
+      (unsigned long)(uint32_t)(nowMs - current.lastSavedMs);
+  if (anyDirty && elapsed >= saveMs) {
+    next.state = FA_PERSIST_SAVING;
+    next.dirtyOn = false;
+    next.dirtyOff = false;
+    next.dirtyDelay = false;
+    next.dirtyMode = false;
+    next.lastSavedMs = nowMs;
+  } else if (anyDirty) {
+    next.state = FA_PERSIST_DIRTY;
+  } else {
+    next.state = FA_PERSIST_CLEAN;
+  }
+  return next;
+}
+
+static inline const char *faPersistStateKey(FaPersistState state) {
+  switch (state) {
+    case FA_PERSIST_DIRTY: return "dirty";
+    case FA_PERSIST_SAVING: return "saving";
+    default: return "clean";
+  }
+}
+
+// Auth backoff projection. Pure: the caller owns the failure counter, the
+// backoff computation (faAuthBackoffMs), and the blockedUntil timestamp.
+// A recorded failure is visible here only as a blockedUntil in the future.
+// Deadline comparison uses the signed 32-bit difference trick, truncated
+// explicitly so host tests reproduce ESP32 millis() rollover; blockedUntil
+// == 0 means no block is armed.
+enum FaAuthState { FA_AUTH_OPEN, FA_AUTH_BLOCKED };
+
+static inline FaAuthState faNextAuthState(FaAuthState current, bool authSuccess,
+                                          unsigned long nowMs,
+                                          unsigned long blockedUntilMs) {
+  (void)current;
+  if (authSuccess || blockedUntilMs == 0UL) return FA_AUTH_OPEN;
+  return (int32_t)(uint32_t)(nowMs - blockedUntilMs) >= 0 ? FA_AUTH_OPEN
+                                                          : FA_AUTH_BLOCKED;
+}
+
+static inline const char *faAuthStateKey(FaAuthState state) {
+  return state == FA_AUTH_OPEN ? "open" : "blocked";
+}
+
+// OTA session as an explicit state, B-lite: the caller registers flag-only
+// onStart/onEnd/onError callbacks (no onProgress, no percent model) and
+// passes the consumed-once event flags here after handle() returns.
+// Precedence when several flags arrive in one consumption: error wins,
+// then end, then start; with no events the ERROR state stays latched
+// until the next start event. This function does no I/O and clears
+// nothing — the caller owns the flags.
+enum FaOtaState { FA_OTA_DISABLED, FA_OTA_IDLE, FA_OTA_IN_PROGRESS, FA_OTA_ERROR };
+
+static inline FaOtaState faNextOtaState(FaOtaState current, bool enabled,
+                                        bool startEvent, bool endEvent,
+                                        bool errorEvent) {
+  if (!enabled) return FA_OTA_DISABLED;
+  if (errorEvent) return FA_OTA_ERROR;
+  if (endEvent) return FA_OTA_IDLE;
+  if (startEvent) return FA_OTA_IN_PROGRESS;
+  return current == FA_OTA_DISABLED ? FA_OTA_IDLE : current;
+}
+
+static inline const char *faOtaStateKey(FaOtaState state) {
+  switch (state) {
+    case FA_OTA_IDLE: return "idle";
+    case FA_OTA_IN_PROGRESS: return "in_progress";
+    case FA_OTA_ERROR: return "error";
+    default: return "disabled";
+  }
+}
+
+// MQTT session as an explicit state. Pure projection: the caller owns the
+// client, the backoff window (faMqttShouldAttempt), and every publish.
+// CONNECT is the transient intention to attempt a connection now;
+// a lost connection with the backoff window already elapsed goes straight
+// to CONNECT, preserving the previous same-loop reconnect attempt.
+enum FaMqttState { FA_MQTT_OFF, FA_MQTT_BACKOFF, FA_MQTT_CONNECT, FA_MQTT_CONNECTED };
+
+static inline FaMqttState faNextMqttState(FaMqttState current, bool enabled,
+                                          bool configured, bool connected,
+                                          bool backoffElapsed) {
+  (void)current;
+  if (!enabled || !configured) return FA_MQTT_OFF;
+  if (connected) return FA_MQTT_CONNECTED;
+  return backoffElapsed ? FA_MQTT_CONNECT : FA_MQTT_BACKOFF;
+}
+
+static inline const char *faMqttStateKey(FaMqttState state) {
+  switch (state) {
+    case FA_MQTT_BACKOFF: return "backoff";
+    case FA_MQTT_CONNECT: return "connect";
+    case FA_MQTT_CONNECTED: return "connected";
+    default: return "off";
+  }
+}
+
 // Kebijakan keluaran perangkat (M-01): satu tempat untuk seluruh keluaran
 // merah/hijau/buzzer. Merah = alarm; hijau = benar-benar normal (tidak basah,
 // tidak alarm, pembacaan sensor valid); buzzer = alarm dan mode bukan SILENT.

@@ -209,7 +209,9 @@ test('GPIO34 dikonfigurasi ADC1 12-bit dengan attenuasi eksplisit', () => {
   const setup = ino.slice(ino.indexOf('void setup()'));
   assert.ok(setup.indexOf('analogSetPinAttenuation') < setup.indexOf('WiFi.begin'));
   // Validasi sensor dan alarm tetap mandiri, termasuk saat probe konslet.
-  assert.match(ino, /sensorFault = !faSensorValid\(raw\)/);
+  // Sejak mesin status implisit: fault diturunkan dari transisi murni per sampel.
+  assert.match(ino, /sensorStateMachine = faNextSensorState\(sensorStateMachine, raw\)/);
+  assert.match(ino, /sensorFault = sensorStateMachine == FA_SENSOR_FAULT/);
   assert.match(ino, /faOutputPolicy\(wet, alarmOn, mode, sensorFault\)/);
 });
 

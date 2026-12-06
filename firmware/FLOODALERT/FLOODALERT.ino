@@ -183,8 +183,12 @@ static float volts = 0.0f;
 // Mulai dalam keadaan curiga: sebelum sampel pertama tiba, jangan tampilkan
 // "AMAN" sebagai keadaan terverifikasi.
 static bool sensorFault = true;
+static FaSensorState sensorStateMachine = FA_SENSOR_FAULT;
+static FaSensorState prevSensorStateMachine = FA_SENSOR_FAULT;
 static bool wet = false;
 static bool alarmOn = false;
+static FaAlarmStateData alarmStateMachine = {FA_ALARM_IDLE, 0UL};
+static FaAlarmState prevAlarmStateMachine = FA_ALARM_IDLE;
 static bool redOn = false;
 static bool greenOn = false;
 static bool buzzerOn = false;
@@ -234,6 +238,8 @@ static unsigned long lastSensorMs = 0;
 static unsigned long lastHistMs = 0;
 static unsigned long lastLcdMs = 0;
 static unsigned long lastSaveMs = 0;
+static FaPersistStateData persistMachine = {FA_PERSIST_CLEAN, false, false,
+                                            false, false, 0UL};
 static unsigned long lastActionMs = 0;
 
 // Throttle autentikasi per alamat IP sumber (terpisah dari ACTION_GATE_MS).
@@ -281,6 +287,19 @@ static void registerMdns() {
   }
 }
 
+// B-lite OTA events: callbacks only set flags; otaHandle() consumes them
+// after ArduinoOTA.handle() returns. No Serial/delay/network in callbacks,
+// and no onProgress (no percent model).
+static FaOtaState otaState = FA_OTA_DISABLED;
+static bool otaStartEvent = false;
+static bool otaEndEvent = false;
+static bool otaErrorEvent = false;
+static void otaOnStart() { otaStartEvent = true; }
+static void otaOnEnd() { otaEndEvent = true; }
+// onError is registered as a lambda in otaSetup(): a named function taking
+// ota_error_t breaks arduino-cli, whose ino2cpp hoists the prototype above
+// the ArduinoOTA.h include where the type is not yet declared.
+
 static void otaSetup() {
 #if defined(FLOODALERT_OTA_PASS)
   if (!faValidOtaPass(FLOODALERT_OTA_PASS)) {
@@ -308,6 +327,9 @@ static void otaSetup() {
 #else
   Serial.println("OTA: sandi saja, tanpa tanda tangan (integritas != autentisitas)");
 #endif
+  ArduinoOTA.onStart(otaOnStart);
+  ArduinoOTA.onEnd(otaOnEnd);
+  ArduinoOTA.onError([](ota_error_t) { otaErrorEvent = true; });
   // ArduinoOTA.begin() mendaftarkan _arduinoota ke mDNS yang sudah aktif.
   // registerMdns() memanggil MDNS.end(), jadi layanan dipasang KEMBALI di sana
   // hanya setelah otaEnabled bernilai true (lihat registerMdns()).
@@ -321,7 +343,18 @@ static void otaSetup() {
 
 static void otaHandle() {
 #if defined(FLOODALERT_OTA_PASS)
+  static FaOtaState prevOtaState = FA_OTA_DISABLED;
   if (otaEnabled) ArduinoOTA.handle();
+  otaState = faNextOtaState(otaState, otaEnabled, otaStartEvent, otaEndEvent,
+                            otaErrorEvent);
+  if (otaState != prevOtaState) {
+    Serial.print("STATE ota=");
+    Serial.println(faOtaStateKey(otaState));
+    prevOtaState = otaState;
+  }
+  otaStartEvent = false;
+  otaEndEvent = false;
+  otaErrorEvent = false;
 #endif
 }
 
@@ -366,8 +399,16 @@ static int authSlotFor(uint32_t ip, bool create) {
 
 static bool authAllowedNow(uint32_t ip) {
   const int idx = authSlotFor(ip, false);
-  if (idx < 0 || authSlots[idx].blockedUntilMs == 0) return true;
-  return (long)(millis() - authSlots[idx].blockedUntilMs) >= 0;
+  const unsigned long until = (idx < 0) ? 0UL : authSlots[idx].blockedUntilMs;
+  static FaAuthState prevAuthState = FA_AUTH_OPEN;
+  const FaAuthState nextAuth =
+      faNextAuthState(until ? FA_AUTH_BLOCKED : FA_AUTH_OPEN, false, millis(), until);
+  if (nextAuth != prevAuthState) {
+    Serial.print("STATE auth=");
+    Serial.println(faAuthStateKey(nextAuth));
+    prevAuthState = nextAuth;
+  }
+  return nextAuth == FA_AUTH_OPEN;
 }
 
 static void authNoteFailure(uint32_t ip) {
@@ -897,17 +938,25 @@ static void sampleSensor() {
   volts = faAdcToVoltsCalibrated(raw, FA_ADC_MIN_MV, FA_ADC_MAX_MV);
 
   const unsigned long now = millis();
-  sensorFault = !faSensorValid(raw);
+  sensorStateMachine = faNextSensorState(sensorStateMachine, raw);
+  sensorFault = sensorStateMachine == FA_SENSOR_FAULT;
   // Keputusan bahaya tetap dihitung dari ambang, termasuk saat bacaan berada di
   // tepi rentang: air tinggi yang jenuh boleh menyalakan buzzer. Yang ditekan
   // hanya indikasi AMAN saat gangguan, bukan keluaran peringatan.
   const bool nextWet = faWetDecision(raw, sensorOn, sensorOff, wet);
   wet = nextWet;
-  if (wet) lastWetMs = now;
-  if (mode == FA_MODE_TEST || wet) {
-    alarmOn = true;
-  } else if (alarmOn && now - lastWetMs >= (unsigned long)delayS * 1000UL) {
-    alarmOn = false;
+  alarmStateMachine =
+      faNextAlarm(alarmStateMachine, wet, mode, (unsigned long)delayS, now);
+  alarmOn = alarmStateMachine.state != FA_ALARM_IDLE;
+  lastWetMs = alarmStateMachine.lastWetMs;
+  if (sensorStateMachine != prevSensorStateMachine ||
+      alarmStateMachine.state != prevAlarmStateMachine) {
+    Serial.print("STATE sensor=");
+    Serial.print(faSensorStateKey(sensorStateMachine));
+    Serial.print(" alarm=");
+    Serial.println(faAlarmStateKey(alarmStateMachine.state));
+    prevSensorStateMachine = sensorStateMachine;
+    prevAlarmStateMachine = alarmStateMachine.state;
   }
   const FaOutputs out = faOutputPolicy(wet, alarmOn, mode, sensorFault);
   redOn = out.red;
@@ -1004,6 +1053,15 @@ static void refreshLcd() {
   const bool samplesSeen = faSampleWindowReady(&adcWindow);
 #endif
   lcdState = faLcdChooseState(alarmOn, sensorFault, samplesSeen, setupDone, elapsed);
+  {
+    static int prevLcdKey = -1;
+    const int lcdKeyNow = (int)lcdState;
+    if (lcdKeyNow != prevLcdKey) {
+      Serial.print("STATE lcd=");
+      Serial.println(faLcdStateKey(lcdState));
+      prevLcdKey = lcdKeyNow;
+    }
+  }
 
   switch (lcdState) {
     case FA_LCD_SPLASH:  // SCREEN 1 - POWER ON
@@ -1290,6 +1348,7 @@ void setup() {
   lastHistMs = lastSensorMs;
   lastLcdMs = lastSensorMs;
   lastSaveMs = lastSensorMs;
+  persistMachine.lastSavedMs = lastSaveMs;
   Serial.println("FLOODALERT siap");
 }
 
@@ -1301,11 +1360,19 @@ void loop() {
   mqttLoop();
 
   if (netState == NET_CONNECTING) {
-    if (WiFi.status() == WL_CONNECTED) {
+    const bool connected = WiFi.status() == WL_CONNECTED;
+    const FaNetState nextNet =
+        faNextNetState(FA_NET_CONNECTING, connected,
+                       !connected && now - bootMs >= STA_TIMEOUT_MS);
+    if (nextNet == FA_NET_STA) {
       netState = NET_STA;
       registerMdns();
-      Serial.print("IP: "); Serial.println(WiFi.localIP());
-    } else if (now - bootMs >= STA_TIMEOUT_MS) {
+      Serial.print("STATE net=");
+      Serial.print(faNetStateKey(nextNet));
+      Serial.print(" IP: "); Serial.println(WiFi.localIP());
+    } else if (nextNet == FA_NET_AP) {
+      Serial.print("STATE net=");
+      Serial.println(faNetStateKey(nextNet));
       startAccessPoint();
     }
   }
@@ -1344,7 +1411,18 @@ void loop() {
     refreshLcd();
   }
   if (now - lastSaveMs >= SAVE_MS) {
+    const FaPersistState prevPersistState = persistMachine.state;
+    persistMachine = faNextPersist(persistMachine, sensorOn != persistedOn,
+                                   sensorOff != persistedOff,
+                                   delayS != persistedDelay,
+                                   mode != persistedMode, now, SAVE_MS);
     lastSaveMs = now;
-    persistState();
+    if (persistMachine.state != prevPersistState) {
+      Serial.print("STATE persist=");
+      Serial.println(faPersistStateKey(persistMachine.state));
+    }
+    if (persistMachine.state == FA_PERSIST_SAVING) {
+      persistState();
+    }
   }
 }

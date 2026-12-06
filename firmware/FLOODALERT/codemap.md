@@ -50,6 +50,50 @@ opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`
   (literal pertama) dan `CHART_HTML` di `web_ui.h`; baris `function` di JS
   diindentasi satu spasi agar `ino2cpp` tidak mengira prototipe C++.
 
+### Mesin status murni (`logic.h`, kunci hanya untuk Serial)
+
+- Sensor: `FA_SENSOR_VALID` (`valid`) / `FA_SENSOR_FAULT` (`fault`);
+  `faNextSensorState(current, raw)` tanpa memori mengikuti `faSensorValid`.
+- Alarm: `FA_ALARM_IDLE`/`FA_ALARM_ACTIVE`/`FA_ALARM_HOLD`;
+  `faNextAlarm(data, wet, mode, delayS, now)`: trigger (`wet` atau TEST)
+  -> ACTIVE dengan `lastWetMs = now`; tanpa trigger dan
+  `now - lastWetMs >= delayS * 1000` -> IDLE; selain itu HOLD.
+  `.ino` menurunkan `alarmOn = state != IDLE`; fault bukan input.
+- Jaringan: `FA_NET_CONNECTING`/`FA_NET_STA`/`FA_NET_AP`;
+  `faNextNetState(current, connected, timedOut)`: CONNECTING + connected
+  -> STA, + timedOut -> AP, CONNECTING lain tetap; STA/AP terminal pada
+  proyeksi ini. `.ino` mempertahankan `NetState` dan semua efek samping
+  radio/mDNS/AP.
+- Persistensi: `FA_PERSIST_CLEAN`/`DIRTY`/`SAVING`;
+  `faNextPersist(data, onChanged, offChanged, delayChanged, modeChanged,
+  now, saveMs)`: flag kotor diganti dari perbandingan cermin, jatuh tempo
+  -> SAVING (epoch = now, flag dibersihkan) lalu CLEAN pada panggilan
+  berikutnya. `.ino` tetap pemilik `Preferences`, cermin `persisted*`, dan
+  gerbang 60 detik; `persistState()` menulis hanya kunci yang berubah.
+- Auth: `FA_AUTH_OPEN` (`open`) / `FA_AUTH_BLOCKED` (`blocked`);
+  `faNextAuthState(current, authSuccess, now, blockedUntilMs)`: sukses atau
+  deadline terlewati (selisih bertanda 32-bit) -> OPEN, selain itu BLOCKED.
+  `.ino` tetap pemilik pencacah gagal dan `faAuthBackoffMs`;
+  `authAllowedNow(ip)` per-IP (sejak integrasi main) mendelegasikan ke proyeksi ini per slot `blockedUntilMs`.
+- OTA (B-lite): `FA_OTA_DISABLED`/`IDLE`/`IN_PROGRESS` (`in_progress`)/
+  `ERROR`; `faNextOtaState(current, enabled, startEvent, endEvent,
+  errorEvent)`: !enabled -> DISABLED, error -> ERROR (terkunci sampai
+  start berikutnya), end -> IDLE, start -> IN_PROGRESS. `.ino` mendaftarkan
+  callback flag-only `onStart`/`onEnd`/`onError` (lambda untuk onError),
+  tanpa `onProgress`; flag dikonsumsi sekali di `otaHandle()`. Perilaku
+  callback di perangkat adalah hardware gate (butuh satu putaran OTA nyata).
+- MQTT: `FA_MQTT_OFF`/`BACKOFF`/`CONNECT`/`CONNECTED`;
+  `faNextMqttState(current, enabled, configured, connected,
+  backoffElapsed)`: !enabled/!configured -> OFF, connected -> CONNECTED,
+  selain itu elapsed ? CONNECT : BACKOFF. `mqtt.h` (dalam macro) tetap
+  pemilik PubSubClient, jendela backoff (`faMqttShouldAttempt` tidak
+  berubah), dan publish.
+- Helper dipertahankan apa adanya: `FaSampleWindow`, ring `HistSample`,
+  gerbang `ACTION_GATE_MS`, `faOutputPolicy`, `FaMode`/`faModeKeyFor`,
+  `FaLcdState`, dan `BootPhase` di atas. Semua `fa...StateKey()` hanya
+  untuk log Serial; tidak ada kunci baru di `/api/status`. Tidak ada UI
+  baru dan tidak ada klaim hardware dari tabel ini.
+
 ## Flow
 
 - Sensor masuk: `loop()` setiap `ADC_SUBSAMPLE_MS` memanggil

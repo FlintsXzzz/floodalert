@@ -47,6 +47,309 @@ void test_fa_sensor_valid(void) {
   TEST_ASSERT_FALSE(faSensorValid(5000));    // clamp ke rail atas
 }
 
+// --- transisi gangguan sensor murni (tanpa memori) --------------------------
+void test_fa_next_sensor_state(void) {
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_FAULT, faNextSensorState(FA_SENSOR_VALID, 0));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_VALID, faNextSensorState(FA_SENSOR_FAULT, 100));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_FAULT, faNextSensorState(FA_SENSOR_VALID, FA_ADC_MAX));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_FAULT, faNextSensorState(FA_SENSOR_VALID, -5));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_FAULT, faNextSensorState(FA_SENSOR_FAULT, 5000));
+  TEST_ASSERT_EQUAL_INT(FA_SENSOR_VALID, faNextSensorState(FA_SENSOR_FAULT, 9));
+  TEST_ASSERT_EQUAL_STRING("valid", faSensorStateKey(FA_SENSOR_VALID));
+  TEST_ASSERT_EQUAL_STRING("fault", faSensorStateKey(FA_SENSOR_FAULT));
+}
+
+// --- transisi tahan alarm murni ---------------------------------------------
+void test_fa_next_alarm(void) {
+  FaAlarmStateData d = {FA_ALARM_IDLE, 0UL};
+  FaAlarmStateData n = faNextAlarm(d, true, FA_MODE_AUTO, 10UL, 1000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, n.state);
+  TEST_ASSERT_EQUAL_UINT32(1000UL, n.lastWetMs);
+
+  n = faNextAlarm(d, false, FA_MODE_AUTO, 10UL, 1000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, n.state);
+
+  FaAlarmStateData active = {FA_ALARM_ACTIVE, 1000UL};
+  n = faNextAlarm(active, false, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_HOLD, n.state);
+  TEST_ASSERT_EQUAL_UINT32(1000UL, n.lastWetMs);
+
+  n = faNextAlarm(active, false, FA_MODE_AUTO, 10UL, 11000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, n.state);
+
+  FaAlarmStateData hold = {FA_ALARM_HOLD, 1000UL};
+  n = faNextAlarm(hold, true, FA_MODE_AUTO, 10UL, 6000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, n.state);
+  TEST_ASSERT_EQUAL_UINT32(6000UL, n.lastWetMs);
+
+  n = faNextAlarm(d, false, FA_MODE_TEST, 10UL, 1000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, n.state);
+
+  // SILENT tidak menghapus alarm yang sedang ditahan (buzzer saja yang mati).
+  n = faNextAlarm(active, false, FA_MODE_SILENT, 10UL, 5000UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_HOLD, n.state);
+
+  // Rollover millis 32-bit: baru 32 ms sejak basah terakhir -> tetap hold,
+  // tepat 1000 ms sesudah wrap -> idle.
+  FaAlarmStateData nearWrap = {FA_ALARM_ACTIVE, 0xFFFFFFF0UL};
+  n = faNextAlarm(nearWrap, false, FA_MODE_AUTO, 1UL, 0x10UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_HOLD, n.state);
+  n = faNextAlarm(nearWrap, false, FA_MODE_AUTO, 1UL, 984UL);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, n.state);
+
+  TEST_ASSERT_EQUAL_STRING("idle", faAlarmStateKey(FA_ALARM_IDLE));
+  TEST_ASSERT_EQUAL_STRING("active", faAlarmStateKey(FA_ALARM_ACTIVE));
+  TEST_ASSERT_EQUAL_STRING("hold", faAlarmStateKey(FA_ALARM_HOLD));
+}
+
+// --- komposisi sampleSensor: rail x status alarm x mode -----------------------
+struct FaCompositeResult {
+  bool fault;
+  bool wet;
+  FaAlarmStateData alarm;
+  FaOutputs out;
+};
+
+static FaCompositeResult faCompositeStep(int raw, bool wasFault, bool wasWet,
+                                         FaAlarmStateData alarm, int mode,
+                                         unsigned long delayS,
+                                         unsigned long nowMs) {
+  FaCompositeResult r;
+  r.fault = faNextSensorState(wasFault ? FA_SENSOR_FAULT : FA_SENSOR_VALID, raw) ==
+            FA_SENSOR_FAULT;
+  r.wet = faWetDecision(raw, 2500, 2100, wasWet);
+  r.alarm = faNextAlarm(alarm, r.wet, mode, delayS, nowMs);
+  const bool alarmOn = r.alarm.state != FA_ALARM_IDLE;
+  r.out = faOutputPolicy(r.wet, alarmOn, mode, r.fault);
+  return r;
+}
+
+void test_fa_sensor_alarm_composite(void) {
+  const FaAlarmStateData idle = {FA_ALARM_IDLE, 0UL};
+  const FaAlarmStateData held = {FA_ALARM_HOLD, 1000UL};
+
+  // Rail bawah (0), idle: fault terlihat, tidak ada alarm palsu, hijau mati.
+  FaCompositeResult r = faCompositeStep(0, false, false, idle, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_TRUE(r.fault);
+  TEST_ASSERT_FALSE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, r.alarm.state);
+  TEST_ASSERT_FALSE(r.out.red);
+  TEST_ASSERT_FALSE(r.out.green);
+  TEST_ASSERT_FALSE(r.out.buzzer);
+
+  // Rail bawah (0) saat alarm tertahan: fault tidak menghapus alarm tertahan.
+  r = faCompositeStep(0, false, true, held, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_TRUE(r.fault);
+  TEST_ASSERT_FALSE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_HOLD, r.alarm.state);
+  TEST_ASSERT_TRUE(r.out.red);
+  TEST_ASSERT_FALSE(r.out.green);
+  TEST_ASSERT_TRUE(r.out.buzzer);
+
+  // Rail atas jenuh (4095), idle: tetap bahaya lewat wet, hijau ditekan fault.
+  r = faCompositeStep(4095, false, false, idle, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_TRUE(r.fault);
+  TEST_ASSERT_TRUE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, r.alarm.state);
+  TEST_ASSERT_TRUE(r.out.red);
+  TEST_ASSERT_FALSE(r.out.green);
+  TEST_ASSERT_TRUE(r.out.buzzer);
+
+  // Rail atas + SILENT: merah tetap, buzzer mati oleh mode (bukan oleh fault).
+  r = faCompositeStep(4095, true, true, held, FA_MODE_SILENT, 10UL, 5000UL);
+  TEST_ASSERT_TRUE(r.fault);
+  TEST_ASSERT_TRUE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_ACTIVE, r.alarm.state);
+  TEST_ASSERT_TRUE(r.out.red);
+  TEST_ASSERT_FALSE(r.out.green);
+  TEST_ASSERT_FALSE(r.out.buzzer);
+
+  // Kontrol valid: bacaan tengah, kering, idle -> hijau menyala.
+  r = faCompositeStep(100, false, false, idle, FA_MODE_AUTO, 10UL, 5000UL);
+  TEST_ASSERT_FALSE(r.fault);
+  TEST_ASSERT_FALSE(r.wet);
+  TEST_ASSERT_EQUAL_INT(FA_ALARM_IDLE, r.alarm.state);
+  TEST_ASSERT_FALSE(r.out.red);
+  TEST_ASSERT_TRUE(r.out.green);
+  TEST_ASSERT_FALSE(r.out.buzzer);
+}
+
+// --- transisi jaringan murni -------------------------------------------------
+void test_fa_next_net_state(void) {
+  TEST_ASSERT_EQUAL_INT(FA_NET_STA, faNextNetState(FA_NET_CONNECTING, true, false));
+  TEST_ASSERT_EQUAL_INT(FA_NET_AP, faNextNetState(FA_NET_CONNECTING, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_NET_CONNECTING, faNextNetState(FA_NET_CONNECTING, false, false));
+  TEST_ASSERT_EQUAL_INT(FA_NET_STA, faNextNetState(FA_NET_STA, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_NET_AP, faNextNetState(FA_NET_AP, true, false));
+  TEST_ASSERT_EQUAL_INT(FA_NET_STA, faNextNetState(FA_NET_CONNECTING, true, true));
+  TEST_ASSERT_EQUAL_STRING("connecting", faNetStateKey(FA_NET_CONNECTING));
+  TEST_ASSERT_EQUAL_STRING("sta", faNetStateKey(FA_NET_STA));
+  TEST_ASSERT_EQUAL_STRING("ap", faNetStateKey(FA_NET_AP));
+}
+
+// --- transisi persistensi murni ----------------------------------------------
+void test_fa_next_persist(void) {
+  FaPersistStateData clean = {FA_PERSIST_CLEAN, false, false, false, false, 1000UL};
+  FaPersistStateData n = faNextPersist(clean, false, false, false, false, 2000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_CLEAN, n.state);
+  TEST_ASSERT_EQUAL_UINT32(1000UL, n.lastSavedMs);
+
+  n = faNextPersist(clean, true, false, false, false, 2000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_DIRTY, n.state);
+  TEST_ASSERT_TRUE(n.dirtyOn);
+  TEST_ASSERT_FALSE(n.dirtyOff);
+  TEST_ASSERT_FALSE(n.dirtyDelay);
+  TEST_ASSERT_FALSE(n.dirtyMode);
+
+  // Kotor belum jatuh tempo -> tetap dirty.
+  n = faNextPersist(n, true, true, false, false, 3000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_DIRTY, n.state);
+  TEST_ASSERT_TRUE(n.dirtyOn);
+  TEST_ASSERT_TRUE(n.dirtyOff);
+
+  // Jatuh tempo -> saving, epoch simpan dicatat, flag kotor dibersihkan.
+  n = faNextPersist(n, true, true, false, false, 61000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_SAVING, n.state);
+  TEST_ASSERT_EQUAL_UINT32(61000UL, n.lastSavedMs);
+  TEST_ASSERT_FALSE(n.dirtyOn);
+  TEST_ASSERT_FALSE(n.dirtyOff);
+
+  // Sesudah simpan, tanpa perubahan baru -> clean.
+  n = faNextPersist(n, false, false, false, false, 62000UL, 60000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_CLEAN, n.state);
+
+  // Rollover 32-bit: 32 ms sesudah epoch dekat wrap -> dirty, bukan saving.
+  FaPersistStateData nearWrap = {FA_PERSIST_CLEAN, false, false, false, false, 0xFFFFFFF0UL};
+  n = faNextPersist(nearWrap, false, false, false, true, 0x10UL, 1000UL);
+  TEST_ASSERT_EQUAL_INT(FA_PERSIST_DIRTY, n.state);
+  TEST_ASSERT_TRUE(n.dirtyMode);
+
+  TEST_ASSERT_EQUAL_STRING("clean", faPersistStateKey(FA_PERSIST_CLEAN));
+  TEST_ASSERT_EQUAL_STRING("dirty", faPersistStateKey(FA_PERSIST_DIRTY));
+  TEST_ASSERT_EQUAL_STRING("saving", faPersistStateKey(FA_PERSIST_SAVING));
+}
+
+// --- transisi auth backoff murni ---------------------------------------------
+// Kegagalan dicatat pemanggil lewat blockedUntilMs di masa depan (hasil
+// faAuthBackoffMs); fungsi murni hanya memproyeksikan open/blocked.
+void test_fa_next_auth_state(void) {
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_BLOCKED,
+                        faNextAuthState(FA_AUTH_OPEN, false, 1000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_BLOCKED,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 1000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 2000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 3000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_BLOCKED, true, 1000UL, 2000UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_OPEN, false, 1000UL, 0UL));
+  // Rollover 32-bit: sebelum deadline -> blocked; sesudah wrap -> open.
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_BLOCKED,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 0xFFFFFF00UL, 0xFFFFFFF0UL));
+  TEST_ASSERT_EQUAL_INT(FA_AUTH_OPEN,
+                        faNextAuthState(FA_AUTH_BLOCKED, false, 0x10UL, 0xFFFFFFF0UL));
+  TEST_ASSERT_EQUAL_STRING("open", faAuthStateKey(FA_AUTH_OPEN));
+  TEST_ASSERT_EQUAL_STRING("blocked", faAuthStateKey(FA_AUTH_BLOCKED));
+}
+
+// --- transisi sesi OTA B-lite -------------------------------------------------
+void test_fa_next_ota_state(void) {
+  // !enabled selalu disabled, event apa pun diabaikan.
+  TEST_ASSERT_EQUAL_INT(FA_OTA_DISABLED,
+                        faNextOtaState(FA_OTA_IN_PROGRESS, false, true, false, true));
+  // disabled + enabled -> idle
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IDLE,
+                        faNextOtaState(FA_OTA_DISABLED, true, false, false, false));
+  // idle + start -> in_progress; tanpa event tetap in_progress
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IN_PROGRESS,
+                        faNextOtaState(FA_OTA_IDLE, true, true, false, false));
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IN_PROGRESS,
+                        faNextOtaState(FA_OTA_IN_PROGRESS, true, false, false, false));
+  // in_progress + end -> idle
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IDLE,
+                        faNextOtaState(FA_OTA_IN_PROGRESS, true, false, true, false));
+  // start+end dalam satu konsumsi (update selesai di antara dua loop) -> idle
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IDLE,
+                        faNextOtaState(FA_OTA_IDLE, true, true, true, false));
+  // error dari idle maupun in_progress -> error, dan terkunci tanpa event
+  TEST_ASSERT_EQUAL_INT(FA_OTA_ERROR,
+                        faNextOtaState(FA_OTA_IDLE, true, false, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_OTA_ERROR,
+                        faNextOtaState(FA_OTA_IN_PROGRESS, true, false, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_OTA_ERROR,
+                        faNextOtaState(FA_OTA_ERROR, true, false, false, false));
+  // error + start (percobaan baru) -> in_progress
+  TEST_ASSERT_EQUAL_INT(FA_OTA_IN_PROGRESS,
+                        faNextOtaState(FA_OTA_ERROR, true, true, false, false));
+  TEST_ASSERT_EQUAL_STRING("disabled", faOtaStateKey(FA_OTA_DISABLED));
+  TEST_ASSERT_EQUAL_STRING("idle", faOtaStateKey(FA_OTA_IDLE));
+  TEST_ASSERT_EQUAL_STRING("in_progress", faOtaStateKey(FA_OTA_IN_PROGRESS));
+  TEST_ASSERT_EQUAL_STRING("error", faOtaStateKey(FA_OTA_ERROR));
+}
+
+// --- transisi sesi MQTT murni --------------------------------------------------
+void test_fa_next_mqtt_state(void) {
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_OFF,
+                        faNextMqttState(FA_MQTT_OFF, false, false, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_OFF,
+                        faNextMqttState(FA_MQTT_CONNECTED, true, false, true, true));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_CONNECT,
+                        faNextMqttState(FA_MQTT_OFF, true, true, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_BACKOFF,
+                        faNextMqttState(FA_MQTT_BACKOFF, true, true, false, false));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_CONNECT,
+                        faNextMqttState(FA_MQTT_BACKOFF, true, true, false, true));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_CONNECTED,
+                        faNextMqttState(FA_MQTT_CONNECT, true, true, true, false));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_BACKOFF,
+                        faNextMqttState(FA_MQTT_CONNECTED, true, true, false, false));
+  TEST_ASSERT_EQUAL_INT(FA_MQTT_CONNECT,
+                        faNextMqttState(FA_MQTT_CONNECTED, true, true, false, true));
+  TEST_ASSERT_EQUAL_STRING("off", faMqttStateKey(FA_MQTT_OFF));
+  TEST_ASSERT_EQUAL_STRING("backoff", faMqttStateKey(FA_MQTT_BACKOFF));
+  TEST_ASSERT_EQUAL_STRING("connect", faMqttStateKey(FA_MQTT_CONNECT));
+  TEST_ASSERT_EQUAL_STRING("connected", faMqttStateKey(FA_MQTT_CONNECTED));
+}
+
+// --- kunci state observability: default aman + ASCII stabil -------------------
+void test_fa_state_keys_safe_defaults(void) {
+  TEST_ASSERT_EQUAL_STRING("fault", faSensorStateKey((FaSensorState)99));
+  TEST_ASSERT_EQUAL_STRING("idle", faAlarmStateKey((FaAlarmState)99));
+  TEST_ASSERT_EQUAL_STRING("connecting", faNetStateKey((FaNetState)99));
+  TEST_ASSERT_EQUAL_STRING("clean", faPersistStateKey((FaPersistState)99));
+  TEST_ASSERT_EQUAL_STRING("blocked", faAuthStateKey((FaAuthState)99));
+  TEST_ASSERT_EQUAL_STRING("disabled", faOtaStateKey((FaOtaState)99));
+  TEST_ASSERT_EQUAL_STRING("off", faMqttStateKey((FaMqttState)99));
+  TEST_ASSERT_EQUAL_STRING("monitor", faLcdStateKey((FaLcdState)99));
+  TEST_ASSERT_EQUAL_STRING("auto", faModeKeyFor(99));
+
+  const char *keys[] = {
+      faSensorStateKey(FA_SENSOR_VALID), faSensorStateKey(FA_SENSOR_FAULT),
+      faAlarmStateKey(FA_ALARM_IDLE), faAlarmStateKey(FA_ALARM_ACTIVE),
+      faAlarmStateKey(FA_ALARM_HOLD), faNetStateKey(FA_NET_CONNECTING),
+      faNetStateKey(FA_NET_STA), faNetStateKey(FA_NET_AP),
+      faPersistStateKey(FA_PERSIST_CLEAN), faPersistStateKey(FA_PERSIST_DIRTY),
+      faPersistStateKey(FA_PERSIST_SAVING), faAuthStateKey(FA_AUTH_OPEN),
+      faAuthStateKey(FA_AUTH_BLOCKED), faOtaStateKey(FA_OTA_DISABLED),
+      faOtaStateKey(FA_OTA_IDLE), faOtaStateKey(FA_OTA_IN_PROGRESS),
+      faOtaStateKey(FA_OTA_ERROR), faMqttStateKey(FA_MQTT_OFF),
+      faMqttStateKey(FA_MQTT_BACKOFF), faMqttStateKey(FA_MQTT_CONNECT),
+      faMqttStateKey(FA_MQTT_CONNECTED), faLcdStateKey(FA_LCD_MONITOR),
+      faModeKeyFor(FA_MODE_AUTO)};
+  for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+    TEST_ASSERT_NOT_NULL(keys[i]);
+    TEST_ASSERT_TRUE(keys[i][0] != '\0');
+    for (const char *p = keys[i]; *p; ++p) {
+      TEST_ASSERT_TRUE((*p >= 0x20 && *p <= 0x7E));
+    }
+    TEST_ASSERT_NULL(strstr(keys[i], "password"));
+    TEST_ASSERT_NULL(strstr(keys[i], "token"));
+    TEST_ASSERT_NULL(strstr(keys[i], "Origin"));
+  }
+}
+
 // --- kebijakan keluaran perangkat (M-01) -----------------------------------
 void test_fa_output_policy(void) {
   // Normal: kering, tidak alarm, sensor valid -> hijau.
@@ -78,6 +381,12 @@ void test_fa_output_policy(void) {
   TEST_ASSERT_TRUE(out.red);
   TEST_ASSERT_FALSE(out.green);
   TEST_ASSERT_TRUE(out.buzzer);
+
+  // Gangguan sensor tanpa alarm: merah/buzzer tidak berubah, hijau ditekan.
+  out = faOutputPolicy(false, false, FA_MODE_AUTO, true);
+  TEST_ASSERT_FALSE(out.red);
+  TEST_ASSERT_FALSE(out.green);
+  TEST_ASSERT_FALSE(out.buzzer);
 
   // Basah tanpa alarm: merah mati, hijau tetap ditahan (green-suppressed).
   out = faOutputPolicy(true, false, FA_MODE_AUTO, false);
@@ -548,6 +857,15 @@ int main() {
   RUN_TEST(test_fa_adc_to_volts);
   RUN_TEST(test_fa_adc_to_volts_calibrated);
   RUN_TEST(test_fa_sensor_valid);
+  RUN_TEST(test_fa_next_sensor_state);
+  RUN_TEST(test_fa_next_alarm);
+  RUN_TEST(test_fa_sensor_alarm_composite);
+  RUN_TEST(test_fa_next_net_state);
+  RUN_TEST(test_fa_next_persist);
+  RUN_TEST(test_fa_next_auth_state);
+  RUN_TEST(test_fa_next_ota_state);
+  RUN_TEST(test_fa_next_mqtt_state);
+  RUN_TEST(test_fa_state_keys_safe_defaults);
   RUN_TEST(test_fa_output_policy);
   RUN_TEST(test_fa_apply_sensor_polarity);
   RUN_TEST(test_fa_wet_decision_hysteresis);
