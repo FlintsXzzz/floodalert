@@ -7,6 +7,8 @@ dan proyek memakai [Semantic Versioning](https://semver.org/lang/id/).
 ## [Unreleased]
 
 ### Diubah
+- Enrolmen token menolak `?plain=` dari query: hanya badan POST `text/plain` dengan tepat satu argumen `plain` yang diterima (`faEnrollBodyOnly`); `collectHeaders` mendaftarkan empat header termasuk `Content-Length`.
+- CI membangun mode 4-level di kedua toolchain (PlatformIO dan arduino-cli) dengan plafon flash 90%.
 - Mode 4-level opsional di balik flag build `FLOODALERT_MODE_4LEVEL` (ADR-0002): baca GPIO32–35 via `logic4.h` (debounce 3×50 ms, deteksi celah sebagai fault, layar LCD level + bilah `[##--]`), tambah 15 kunci dashboard pada `/api/status` (gabungan 35 kunci). Mode default tetap satu tingkat 20 kunci; ESP32 tidak men-drive LED level/buzzer pada mode 4-level (milik hardware papan). Polaritas/titik sadap masih `// VERIFIKASI:` sampai pengukuran `docs/calibration.md` §7.
 - Migrasi LCD 16×2 → 2004 (20×4) pada firmware (konstruktor, empat baris, buffer 21 karakter), dokumentasi, enclosure, dan proposal.
 - Registrasi header HTTP sebelum `server.begin()`; validasi Origin eksak via `faOriginAllowed()`; penulisan konfigurasi/override hanya POST.
@@ -34,7 +36,7 @@ dan proyek memakai [Semantic Versioning](https://semver.org/lang/id/).
   ambang tetap nilai ADC mentah hasil kalibrasi.
 - Lima sub-sampel ADC diambil setiap 5 ms lewat `millis()` (tanpa `delay()` di
   `loop()`) sebelum median, menekan gangguan jaringan lebih baik.
-- Enrolmen token hanya lewat POST (`curl -d t=<token> http://floodalert.local/`)
+- Enrolmen token hanya lewat POST dengan badan `text/plain` (`curl -H "Content-Type: text/plain" --data '<token>' http://floodalert.local/`)
   dengan header `Referrer-Policy: no-referrer`, sehingga token tidak bocor lewat
   URL/riwayat peramban.
 - `persistState()` hanya menulis kunci NVS yang berubah (dirty check).

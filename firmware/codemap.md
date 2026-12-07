@@ -13,9 +13,11 @@ Aturan murni dipisahkan ke header tanpa Arduino supaya bisa diuji di host.
 - `firmware/FLOODALERT/logic.h`: header C murni `static inline`; pemisahan
   keputusan vs tampilan; dipakai bersama firmware dan `tests/native`.
 - `firmware/FLOODALERT/logic4.h`: header murni terpisah (skema empat tingkat
-  digital + debouncer + histeresis + `faAlarmOutputs`), diuji `tests/native`
-  `test_logic4`, TIDAK di-include firmware. Catatan pemetaan apa adanya; lihat
-  batasan satu-tingkat-peringatan di `AGENTS.md`.
+  digital + debouncer + histeresis + jembatan runtime), diuji `tests/native`
+  `test_logic4`/`test_level_sampling`, di-include firmware hanya pada build
+  `FLOODALERT_MODE_4LEVEL` (langsung oleh sketch, dan oleh `status_json.h` di
+  dalam guard yang sama). Catatan pemetaan apa adanya; lihat batasan
+  satu-tingkat-peringatan di `AGENTS.md`.
 - `firmware/FLOODALERT/mqtt.h`: integrasi MQTT + Home Assistant discovery,
   seluruhnya di dalam `#if defined(FLOODALERT_ENABLE_MQTT)`.
 - `firmware/FLOODALERT/web_ui.h`: dashboard statis + chart, literal `R"slx(...)"`

@@ -97,6 +97,17 @@ jobs:
           test -n "$pct" || { echo "Persentase flash tidak terbaca"; exit 1; }
           test "$pct" -le 90 || { echo "Flash melebihi 90%"; exit 1; }
 
+      - name: Kompilasi mode 4-level dan cek plafon flash 90%
+        shell: bash
+        run: |
+          set -euo pipefail
+          arduino-cli compile --fqbn esp32:esp32:esp32 \
+            --build-property "compiler.cpp.extra_flags=-DFLOODALERT_MODE_4LEVEL" \
+            firmware/FLOODALERT | tee arduino-build-4level.log
+          pct=$(grep -oE 'uses [0-9]+ bytes \([0-9]+%\)' arduino-build-4level.log | grep -oE '[0-9]+' | tail -1)
+          test -n "$pct" || { echo "Persentase flash tidak terbaca"; exit 1; }
+          test "$pct" -le 90 || { echo "Flash melebihi 90%"; exit 1; }
+
   platformio-matrix:
     runs-on: ubuntu-latest
     permissions:
@@ -130,6 +141,16 @@ jobs:
           set -euo pipefail
           pio run -d firmware/FLOODALERT -e ${{ matrix.env }} | tee build-${{ matrix.env }}.log
           pct=$(grep -oE 'Flash:.*[0-9]+\.[0-9]+%' build-${{ matrix.env }}.log | grep -oE '[0-9]+\.[0-9]+' | tail -1)
+          awk -v p="$pct" 'BEGIN { if (p == "" || p > 90.0) exit 1 }'
+
+      - name: Build mode 4-level
+        if: matrix.env == 'esp32dev'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLATFORMIO_BUILD_FLAGS=-DFLOODALERT_MODE_4LEVEL \
+            pio run -d firmware/FLOODALERT -e esp32dev | tee build-esp32dev-4level.log
+          pct=$(grep -oE 'Flash:.*[0-9]+\.[0-9]+%' build-esp32dev-4level.log | grep -oE '[0-9]+\.[0-9]+' | tail -1)
           awk -v p="$pct" 'BEGIN { if (p == "" || p > 90.0) exit 1 }'
 
   secrets-matrix:

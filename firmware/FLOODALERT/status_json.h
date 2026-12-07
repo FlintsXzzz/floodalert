@@ -19,7 +19,9 @@
 #include <stdio.h>
 
 #include "logic.h"   // faModeKeyFor, faNetStateKey, FA_MODE_* / FA_NET_* codes
-#include "logic4.h"  // faWaterLevelLabel
+#if defined(FLOODALERT_MODE_4LEVEL)
+#include "logic4.h"  // faWaterLevelLabel (hanya segmen 4-level)
+#endif
 
 // Snapshot boot-phase codes. The sketch mirrors these values in its own
 // BootPhase enum; captureStatus() static_asserts that they stay aligned.

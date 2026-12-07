@@ -28,7 +28,8 @@ The dashboard calls the device over plain HTTP on the local network. The polling
 | `status` | string | no | Display label; the dashboard uses its own labels for the level. |
 | `device_id` | string ≤ 64 | no | Defaults to `FLOODALERT`. |
 | `online` | boolean | no | Informational; reachability is judged by the dashboard. |
-| `timestamp` | ISO 8601 UTC | no | Used only if within 10 min of receipt time (devices without NTP send bad times). |
+| `timestamp` | ISO 8601 UTC | no | Used only if within 10 min of receipt time (devices without NTP send bad times). Firmware 4-level saat ini mengirim detik uptime sebagai string; parser mengabaikannya karena di luar jendela 10 menit. |
+| `sensor_raw`, `sensor_v`, `sensor_on`, `sensor_off` | number | no | Kunci kontrak dasar; pada build 4-level bukan pengukuran aktif (ADC tidak dipakai) dan nilainya 0/contoh. |
 | `wifi.mode` | `"sta"` \| `"ap"` | no | |
 | `wifi.ssid` | string | no | |
 | `wifi.rssi` | number (dBm) | no | |
@@ -41,6 +42,7 @@ The dashboard calls the device over plain HTTP on the local network. The polling
 - If `sensors` is missing, the dashboard shows the error *"missing sensors; this firmware may still use the single-sensor API"*.
 - The dashboard shows `max(water_level, level derived from sensors)`. If the two disagree, it flags the reading and shows a warning on the Device page.
 - A dry electrode under a wet one is flagged as a suspected fault and raises one alert.
+- `water_level` is hysteretic in the firmware: while water recedes, the reported level can stay 1–2 samples above the electrode-derived level. The "Device reported level X, electrodes indicate Y" warning for that case is intentional and conservative; the dashboard still shows the highest level.
 
 ## `GET /api/levels?since=<unix seconds>` (optional)
 

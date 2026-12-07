@@ -881,6 +881,17 @@ static inline bool faOriginAllowed(const char *origin, const char *host) {
   return expectedPort == actualPort;
 }
 
+// Enrolment token must come from the POST body only. WebServer merges URL
+// query arguments into the same table as body arguments, so ?plain=<token>
+// would otherwise satisfy hasArg("plain")/arg("plain"). Require a non-empty
+// body, exactly one parsed argument, and that argument to be "plain".
+static inline bool faEnrollBodyOnly(bool isPost, bool hasPlain, bool hasT,
+                                    int argCount, bool firstArgPlain,
+                                    bool bodyNonEmpty) {
+  return isPost && bodyNonEmpty && hasPlain && !hasT && argCount == 1 &&
+         firstArgPlain;
+}
+
 // --- LCD row formatting ---------------------------------------------------
 // Copy at most `width` printable characters from src into dst and pad the
 // remainder with spaces, then NUL-terminate. This guarantees that a shorter
@@ -963,6 +974,14 @@ static inline FaLcdState faLcdChooseState(bool alarm, bool fault, bool samplesSe
     return FA_LCD_READY;
   }
   return FA_LCD_MONITOR;
+}
+
+// Layar yang masih beranimasi digambar dengan kadens cepat. READY ikut masuk
+// agar jendela 600 ms tidak terlewat oleh jeda refresh 1000 ms.
+static inline bool faLcdAnimating(FaLcdState state) {
+  return state == FA_LCD_SPLASH || state == FA_LCD_LOGO ||
+         state == FA_LCD_BOOT || state == FA_LCD_DIAGNOSTIC ||
+         state == FA_LCD_READY;
 }
 
 // Nama layar untuk log Serial; bukan untuk LCD (LCD memakai baris ASCII).

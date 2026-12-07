@@ -709,6 +709,23 @@ static void test_fa_origin_allowed() {
   TEST_ASSERT_FALSE(faOriginAllowed("http://192.168.1.1:80:90", "192.168.1.1"));
 }
 
+static void test_fa_enroll_body_only() {
+  // Badan POST sah: tepat satu argumen "plain", tanpa "t".
+  TEST_ASSERT_TRUE(faEnrollBodyOnly(true, true, false, 1, true, true));
+  // ?plain= tanpa badan ditolak.
+  TEST_ASSERT_FALSE(faEnrollBodyOnly(true, true, false, 1, true, false));
+  // Query plain + badan plain = dua argumen: ditolak (query dibaca lebih dulu).
+  TEST_ASSERT_FALSE(faEnrollBodyOnly(true, true, false, 2, true, true));
+  // Field form "t" ditolak.
+  TEST_ASSERT_FALSE(faEnrollBodyOnly(true, true, true, 1, true, true));
+  // Bukan POST.
+  TEST_ASSERT_FALSE(faEnrollBodyOnly(false, true, false, 1, true, true));
+  // Argumen pertama bukan "plain".
+  TEST_ASSERT_FALSE(faEnrollBodyOnly(true, true, false, 1, false, true));
+  // Tanpa argumen plain.
+  TEST_ASSERT_FALSE(faEnrollBodyOnly(true, false, false, 0, false, true));
+}
+
 static void test_fa_port_security() {
   unsigned port = 12345;
   TEST_ASSERT_TRUE(faParsePort("80", 2, &port));
@@ -838,6 +855,20 @@ void test_fa_lcd_state_priority(void) {
   TEST_ASSERT_EQUAL_INT(FA_LCD_MONITOR, faLcdChooseState(false, false, true, true, ULONG_MAX));
 }
 
+void test_fa_lcd_animating(void) {
+  // Layar startup digambar cepat; READY juga agar jendela 600 ms terlihat.
+  TEST_ASSERT_TRUE(faLcdAnimating(FA_LCD_SPLASH));
+  TEST_ASSERT_TRUE(faLcdAnimating(FA_LCD_LOGO));
+  TEST_ASSERT_TRUE(faLcdAnimating(FA_LCD_BOOT));
+  TEST_ASSERT_TRUE(faLcdAnimating(FA_LCD_DIAGNOSTIC));
+  TEST_ASSERT_TRUE(faLcdAnimating(FA_LCD_READY));
+  // Keadaan tetap tidak perlu redraw 150 ms.
+  TEST_ASSERT_FALSE(faLcdAnimating(FA_LCD_MONITOR));
+  TEST_ASSERT_FALSE(faLcdAnimating(FA_LCD_ALARM));
+  TEST_ASSERT_FALSE(faLcdAnimating(FA_LCD_SENSOR_FAULT));
+  TEST_ASSERT_FALSE(faLcdAnimating(FA_LCD_SENSOR_INIT));
+}
+
 void test_fa_lcd_state_keys(void) {
   TEST_ASSERT_EQUAL_STRING("power_on", faLcdStateKey(FA_LCD_SPLASH));
   TEST_ASSERT_EQUAL_STRING("logo", faLcdStateKey(FA_LCD_LOGO));
@@ -919,12 +950,14 @@ int main() {
   RUN_TEST(test_fa_mode_helpers);
   RUN_TEST(test_fa_mqtt_contract);
   RUN_TEST(test_fa_origin_allowed);
+  RUN_TEST(test_fa_enroll_body_only);
   RUN_TEST(test_fa_port_security);
   RUN_TEST(test_fa_token_and_ap_policy);
   RUN_TEST(test_fa_appendf_sentinel);
   RUN_TEST(test_fa_pad_row);
   RUN_TEST(test_fa_lcd_spinner_frames);
   RUN_TEST(test_fa_lcd_state_priority);
+  RUN_TEST(test_fa_lcd_animating);
   RUN_TEST(test_fa_lcd_state_keys);
   RUN_TEST(test_fa_lcd_ascii_art_geometry);
   RUN_TEST(test_fa_lcd_progress_uses_real_steps);

@@ -23,7 +23,7 @@
 // Bila didefinisikan manual (faValidConfiguredToken): 32-64 karakter cookie-safe
 // huruf/angka/_/-/. (tanpa Base64/spasi), TIDAK boleh sama dengan sandi OTA;
 // ditolak bila kosong/lemah -> token acak 128-bit. Tidak pernah dicetak; token
-// bukan pengganti TLS. Enrol POST / field t + Origin -> cookie floodalert_auth
+// bukan pengganti TLS. Enrol POST / badan text/plain + Origin -> cookie floodalert_auth
 // HttpOnly SameSite=Strict; tidak via query. Hanya cookie; bukan X-FLOODALERT-TOKEN.
 // #define FLOODALERT_TOKEN "0123456789abcdef0123456789abcdef"
 

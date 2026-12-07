@@ -33,9 +33,9 @@ test('collectHeaders harus berada sebelum server.begin()', () => {
   assert.ok(collect < begin, 'collectHeaders harus sebelum server.begin()');
 });
 
-test('Cookie, Origin dan Host harus terdaftar', () => {
-  assert.match(ino, /const char \*collectHeaders\[\] = \{"Cookie", "Origin", "Host"\};/);
-  assert.match(ino, /server\.collectHeaders\(collectHeaders, 3\);/);
+test('Cookie, Origin, Host dan Content-Length harus terdaftar', () => {
+  assert.match(ino, /const char \*collectHeaders\[\] = \{"Cookie", "Origin", "Host", "Content-Length"\};/);
+  assert.match(ino, /server\.collectHeaders\(collectHeaders, 4\);/);
 });
 
 test('tidak boleh ada zwang origin.endsWith(host)', () => {
@@ -44,8 +44,16 @@ test('tidak boleh ada zwang origin.endsWith(host)', () => {
 
 test('originAllowed-helper harus dipakai oleh ketiga route', () => {
   assert.ok(ino.includes('static bool originAllowed()'), 'helper tidak ditemukan');
-  const calls = (ino.match(/!originAllowed\(\)/g) || []).length;
-  assert.equal(calls, 3, 'handleRoot, handleConfig dan handleOverride harus memakai originAllowed()');
+  // Per-handler, bukan hitungan global: refactor teks tidak mematahkannya
+  // selama setiap route tetap memanggil helper.
+  for (const [name, start, end] of [
+    ['handleRoot', 'static void handleRoot()', 'static void handleStatus()'],
+    ['handleConfig', 'static void handleConfig()', 'static void handleOverride()'],
+    ['handleOverride', 'static void handleOverride()', 'static void initApPass()'],
+  ]) {
+    assert.match(section(ino, start, end), /if \(!originAllowed\(\)\)/,
+                 `${name} harus memakai originAllowed()`);
+  }
 });
 
 test('handleRoot menolak origin tidak valid dengan 403', () => {
@@ -155,6 +163,32 @@ test('LCD UI memakai state machine murni, bukan delay', () => {
   assert.ok(ino.includes('faLcdChooseState(alarmOn, sensorFault'),
     'refreshLcd harus memakai state machine');
   assert.ok(ino.includes('typedef FaLcdState LcdUiState;'));
+  // State maju walau LCD tidak terpasang; guard tidak boleh mendahuluinya.
+  const lcdFn = section(ino, 'static void refreshLcd()', 'void setup()');
+  assert.ok(lcdFn.indexOf('lcdState = faLcdChooseState') <
+                lcdFn.indexOf('if (!lcdOk || !lcd) return;'),
+            'state LCD harus dipilih sebelum guard LCD');
+});
+
+test('baris function di HTML/JS diindentasi satu spasi untuk ino2cpp', () => {
+  const lines = webui.split(/\r?\n/).filter((line) => /^\s*function\b/.test(line));
+  assert.ok(lines.length >= 6, 'baris function di web_ui.h tidak ditemukan');
+  for (const line of lines) {
+    assert.match(line, /^ function\b/,
+                 `baris function harus tepat satu spasi: ${line.trim()}`);
+  }
+});
+
+test('OTA memakai port 8266 dan host floodalert.local', () => {
+  assert.match(ino, /ArduinoOTA\.setPort\(8266\)/);
+  assert.match(ino, /ArduinoOTA\.setHostname\("floodalert"\)/);
+});
+
+test('paket LCD arduino-cli dan PlatformIO tetap berbeda dan terkunci', () => {
+  const pio = fs.readFileSync(path.join(root, 'firmware', 'FLOODALERT', 'platformio.ini'), 'utf8');
+  const ci = fs.readFileSync(path.join(root, '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.match(pio, /LiquidCrystal_I2C@1\.1\.4/);
+  assert.match(ci, /LiquidCrystal I2C@1\.1\.2/);
 });
 
 test('splash dan spinner memakai durasi target', () => {
@@ -163,6 +197,9 @@ test('splash dan spinner memakai durasi target', () => {
   const spin = Number((logic.match(/FA_LCD_SPINNER_MS = (\d+)UL/) || [])[1]);
   assert.ok(spin >= 120 && spin <= 250, `spinner ${spin} ms di luar 120-250`);
   assert.ok(ino.includes('LCD_ANIM_MS'), 'loop harus mempercepat redraw saat animasi');
+  // READY hanya 600 ms; kadens 150 ms harus mencakupnya lewat helper murni.
+  assert.match(ino, /faLcdAnimating\(lcdState\)/);
+  assert.match(logic, /static inline bool faLcdAnimating\(FaLcdState state\)/);
 });
 
 test('alarm mendahului splash dan boot', () => {
@@ -263,11 +300,15 @@ test('README menyebut hitungan tes yang sesuai aktual (M-12b)', () => {
       const src = fs.readFileSync(path.join(root, name), 'utf8');
       return total + (src.match(/^test\(/gm) || []).length;
     }, 0);
-  const nativeCount = ['test_logic', 'test_logic4', 'test_status_json', 'test_status_json4'].reduce((total, suite) => {
-    const src = fs.readFileSync(
-      path.join(root, 'tests', 'native', 'test', suite, `${suite}.cpp`), 'utf8');
-    return total + (src.match(/RUN_TEST\(/g) || []).length;
-  }, 0);
+  const nativeRoot = path.join(root, 'tests', 'native', 'test');
+  const nativeCount = fs.readdirSync(nativeRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .reduce((total, entry) => {
+      const file = path.join(nativeRoot, entry.name, `${entry.name}.cpp`);
+      if (!fs.existsSync(file)) return total;
+      const src = fs.readFileSync(file, 'utf8');
+      return total + (src.match(/RUN_TEST\(/g) || []).length;
+    }, 0);
   const statedNative = Number(readme.match(/(\d+) tes Unity/)[1]);
   const statedRepo = Number(readme.match(/(\d+) tes Node/)[1]);
   assert.equal(statedNative, nativeCount,

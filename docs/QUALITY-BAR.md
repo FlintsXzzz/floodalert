@@ -81,11 +81,19 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 ### Pembaruan 2026-12-05 (verifikasi audit M-05/M-06/M-10/M-12/M-13/M-14)
 
 - Verifikasi ulang terhadap tree: M-05, M-10, M-12c, dan M-13 terpenuhi; M-06 dan M-14 terpenuhi sebagian (sisa M-06: lock bentuk sumber `originAllowed`/`authorized`/`faPadRow`/`R"slx` di suite repo; sisa M-12a/M-12b/M-14 ditutup perubahan ini — lihat berikut).
-- Hitungan tes pada catatan 2026-11-30 di atas sudah basi: aktual 40 kasus native (27 `test_logic` + 13 `test_logic4`) dan 93 kasus repo setelah tambahan tes penjaga. Angka pada tabel `README.md` kini dijaga tes `tests/repo/regression.test.js` yang menghitung `RUN_TEST(` dan `test(` secara langsung (M-12a/M-12b); mengubah jumlah tes mengharuskan tabel itu diperbarui.
+- Hitungan tes pada catatan 2026-11-30 di atas sudah basi: per 2026-12-05, 40 kasus native (27 `test_logic` + 13 `test_logic4`) dan 93 kasus repo setelah tambahan tes penjaga. Angka pada tabel `README.md` kini dijaga tes `tests/repo/regression.test.js` yang menghitung `RUN_TEST(` dan `test(` secara langsung (M-12a/M-12b); mengubah jumlah tes mengharuskan tabel itu diperbarui.
 - Pemindaian `tests/repo/hygiene.test.js` kini mencakup `.github/CODEOWNERS` di samping berkas tanpa ekstensi lain yang diizinkan (M-14); isi `.github` selain CODEOWNERS tetap di luar pindai sebagai riwayat.
 
 ### Pembaruan 2026-12-05 (mode 4-level, ADR-0002)
 
 - Mode default tetap satu tingkat (20 kunci). Mode 4-level hanya via flag build `FLOODALERT_MODE_4LEVEL` (per-build, bukan env kelima): `PLATFORMIO_BUILD_FLAGS=-DFLOODALERT_MODE_4LEVEL pio run -d firmware/FLOODALERT -e esp32dev` dan padanan arduino-cli `--build-property "compiler.cpp.extra_flags=-DFLOODALERT_MODE_4LEVEL"`. Kedua mode wajib lulus build.
-- Pada mode 4-level ESP32 hanya membaca GPIO32–35; LED level dan buzzer milik hardware papan indikator dan tidak di-drive firmware. Deteksi celah (kering di bawah basah) tampil sebagai fault di LCD, bukan dibulatkan diam-diam.
+- Pada mode 4-level ESP32 hanya membaca GPIO32–35; LED level dan buzzer milik hardware papan indikator dan tidak di-drive firmware. Deteksi celah (kering di bawah basah) ditandai sebagai fault, bukan dibulatkan diam-diam; sesuai prioritas AGENTS, layar alarm air tetap menang atas layar fault sehingga teks fault tampil di baris keempat layar alarm.
 - Hardware gate mode 4-level PENDING sampai pengukuran `docs/calibration.md` §7 dicatat (kontinuitas, tegangan kolektor kering/basah ≤3,3 V di GPIO atau pembagi tegangan, polaritas per input, SDA/SCL ≤3,6 V). Kompilasi lolos bukan bukti gate ini.
+
+### Pembaruan 2026-12-07 (enrolmen body-only dan lane CI 4-level)
+
+- Enrolmen token hanya menerima badan POST `text/plain`: query `?plain=<token>` ditolak karena `WebServer` menggabungkan argumen query ke tabel yang sama dengan argumen badan. Predikat murni `faEnrollBodyOnly` diuji native; `collectHeaders` kini mendaftarkan empat header (`Cookie`, `Origin`, `Host`, `Content-Length`).
+- CI membangun mode 4-level di kedua toolchain (PlatformIO `esp32dev` + arduino-cli) dengan plafon flash 90%, sesuai "Kedua mode wajib lulus build".
+- Skala peringatan 4-level 0..3 dipetakan eksplisit dari skala air 0..4 (`faWaterLevelToWarning`): alarm aktif sejak SIAGA TINGGI (L3), bukan hanya BAHAYA (L4). Label LCD/dashboard tetap memakai skala air 5-level (`faWaterLevelLabel`); tidak ada level WARNING/DANGER tambahan.
+- `water_level` memakai histeresis yang sama dengan status peringatan. Pada mode 4-level, `delay_s` dan mode SILENT tidak berfungsi (hanya informatif) karena buzzer/LED dimiliki papan indikator; `sensor_raw`, `sensor_v`, `sensor_on`, `sensor_off` bukan pengukuran aktif di mode ini, dan `timestamp` berisi detik uptime (belum ada RTC/NTP).
+- Fault celah dikonfirmasi setelah pola bertahan `LEVEL_FAULT_HOLD_MS` (jendela pulsa + debounce), dan pembersihannya butuh tiga sampel konsisten; transien surut air tidak dilaporkan sebagai fault.

@@ -1,5 +1,5 @@
-// level_sampling.h - glue perangkat keras mode 4-level: peta pin, filter per
-// kanal, dan pembacaan empat input digital. Logika murni tetap di logic4.h.
+// level_sampling.h - glue perangkat keras mode 4-level: peta pin dan pembacaan
+// empat input digital. Logika murni tetap di logic4.h.
 //
 // Berkas ini di-include FLOODALERT.ino SETELAH global bersama (levelActive,
 // levelStatus, levelWater, sensorFault, wet, alarmOn, redOn, greenOn, mode)
@@ -28,57 +28,45 @@ static const int PIN_LEVEL3 = 34;  // L3 (ADC GPIO34 nonaktif di mode ini)
 static const int PIN_LEVEL4 = 35;  // L4
 static const int PIN_LEVEL_STROBE = PIN_LEVEL3;
 static const int LEVEL_PINS[FA_LEVEL_COUNT] = {PIN_LEVEL1, PIN_LEVEL2, PIN_LEVEL3, PIN_LEVEL4};
+// GPIO34 dipakai bersama: ADC satu-level dan L3 digital (mode eksklusif).
+static_assert(PIN_LEVEL3 == PIN_SENSOR, "GPIO34 harus tetap pin L3/ADC");
 
-// Satu kanal level: konfigurasi polaritas dan filternya. Pin dibaca langsung
-// dari LEVEL_PINS[i] (satu sumber peta pin, tanpa salinan runtime). Jenis
-// filter dipilih sekali dari PIN_LEVEL_STROBE saat init, bukan per sampel.
-struct LevelChannel {
-  FaInputConfig cfg;
-  FaLevelFilter filter;
-};
-
-static LevelChannel levelChannels[FA_LEVEL_COUNT] = {
-    {{true}, {}},
-    {{true}, {}},
-    {{true}, {}},
-    {{true}, {}},
-};
-static FaLevelHysteresis levelHyst;
+static FaLevelRuntime levelRuntime;
 static bool levelReady = false;
+// Celah baru dilaporkan setelah bertahan melampaui jendela pulsa + debounce,
+// sehingga surutnya air yang meninggalkan kanal pulsa ~1 s tidak dianggap
+// fault. Fault statis tetap terdeteksi.
+static const unsigned long LEVEL_FAULT_HOLD_MS =
+    FA_PULSE_WINDOW_MS + LEVEL_DEBOUNCE_NEED * LEVEL_SAMPLE_MS;
 
 // Empat input digital dibaca, difilter per kanal, lalu histeresis level
 // menahan flap. LED level digerakkan transistor papan (ESP32 tidak drive):
 // GPIO26/27 tidak disentuh di mode ini. Latch delay-off ADC tidak dipakai.
 static void sampleLevels() {
   if (!levelReady) {
+    int strobeIndex = -1;
     for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
-      LevelChannel &ch = levelChannels[i];
-      if (LEVEL_PINS[i] == PIN_LEVEL_STROBE) {
-        faLevelFilterInitPulse(&ch.filter, FA_PULSE_WINDOW_MS);
-      } else {
-        faLevelFilterInitDebounced(&ch.filter, LEVEL_DEBOUNCE_NEED);
-      }
+      if (LEVEL_PINS[i] == PIN_LEVEL_STROBE) strobeIndex = i;
     }
-    faLevelHystInit(&levelHyst, FA_NORMAL);
+    faLevelRuntimeInit(&levelRuntime, true, strobeIndex, FA_PULSE_WINDOW_MS,
+                       LEVEL_DEBOUNCE_NEED);
     levelReady = true;
   }
 
+  bool rawHigh[FA_LEVEL_COUNT];
   for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
-    const bool act = faInputActive(digitalRead(LEVEL_PINS[i]) == HIGH, &levelChannels[i].cfg);
-    levelActive[i] = faLevelFilterUpdate(&levelChannels[i].filter, act, millis());
+    rawHigh[i] = digitalRead(LEVEL_PINS[i]) == HIGH;
   }
-  levelStatus = faLevelHystUpdate(&levelHyst, faStatusLevel(&levelActive), 1, 2);
-  levelWater = faHighestWetElectrode(&levelActive);
-
-  // Semua kanal aktif diperlakukan sebagai pola mencapai L4, bukan fault.
-  // Jembatan ke variabel global yang dipakai status, LCD, dan MQTT ada di bawah.
-  sensorFault = faLevelFault(&levelActive);
-  wet = levelStatus != FA_NORMAL;
-  alarmOn = (levelStatus == FA_BAHAYA) || mode == FA_MODE_TEST;
+  const FaLevelReading r = faLevelRuntimeUpdate(
+      &levelRuntime, rawHigh, millis(), mode == FA_MODE_TEST, LEVEL_FAULT_HOLD_MS);
+  for (int i = 0; i < FA_LEVEL_COUNT; ++i) levelActive[i] = r.active[i];
+  levelStatus = r.status;
+  levelWater = r.water;
+  sensorFault = r.fault;
+  wet = r.wet;
+  alarmOn = r.alarm;
   redOn = false;
   greenOn = false;
-  // GPIO25 tidak di-drive (buzzer hardware papan); buzzerOn tetap false,
-  // sehingga field "buzzer" pada status jujur melaporkan keluaran ESP32.
 }
 
 #endif  // FLOODALERT_MODE_4LEVEL

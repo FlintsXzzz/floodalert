@@ -10,7 +10,7 @@ Saat air tidak menyentuh sensor, LED hijau menyala. LCD menampilkan `STATUS: AMA
 
 Mode default hanya mempunyai satu tingkat peringatan. Dua ambang `SENSOR_ON` dan `SENSOR_OFF` membentuk histeresis. Mode ini bukan alarm multi-level. Mode ini juga bukan pengukur ketinggian air kontinu.
 
-Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL` (ADR-0002). Firmware membaca empat elektroda digital. LCD dan API menampilkan NORMAL, WASPADA, SIAGA, SIAGA TINGGI, atau BAHAYA.
+Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL` (ADR-0002). Firmware membaca empat elektroda digital. LCD dan API menampilkan NORMAL, WASPADA, SIAGA, SIAGA TINGGI, atau BAHAYA. Pada mode ini `delay_s` dan mode SILENT tidak memengaruhi peringatan karena buzzer/LED level digerakkan rangkaian papan indikator; keduanya hanya bersifat informatif, dan alarm aktif sejak SIAGA TINGGI.
 
 ## Isi repositori
 
@@ -18,8 +18,8 @@ Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL
 | ---- | ---------- |
 | `proposal_FLOODALERT_Kelompok_2.md` | Proposal lengkap (BAB I–V + lampiran format data) |
 | `firmware/FLOODALERT/` | Sketch ESP32, `logic.h`, empat env PlatformIO, `secrets.example.h` |
-| `tests/native/` | 62 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
-| `tests/repo/` | 106 tes Node untuk kontrak firmware, MQTT, LCD, kebersihan, dan proposal |
+| `tests/native/` | 71 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
+| `tests/repo/` | 112 tes Node untuk kontrak firmware, MQTT, LCD, kebersihan, dan proposal |
 | `hardware/enclosure/` | Kotak parametrik OpenSCAD dan `params.csv`. STL tidak disimpan. `cadquery/` berisi sumber CadQuery Rev B suplemen dalam bentuk teks. |
 | `dashboard/` | Aplikasi web React dan Vite terpisah. Demo menjadi default. Mode live memakai `/api/status` mode 4-level. Lihat `dashboard/IMPORT-NOTES.md`. |
 | `.github/workflows/ci.yml` | Guard proposal, compile, empat env PIO, dan kedua suite tes |
@@ -32,7 +32,7 @@ Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL
 Hitung ulang hitungan tes pada tabel itu dengan perintah berikut.
 
 ```
-grep -h -o 'RUN_TEST(' tests/native/test/test_logic/test_logic.cpp tests/native/test/test_logic4/test_logic4.cpp tests/native/test/test_status_json/test_status_json.cpp tests/native/test/test_status_json4/test_status_json4.cpp | wc -l
+grep -h -o 'RUN_TEST(' tests/native/test/*/*.cpp | wc -l
 git ls-files tests/repo | grep '\.test\.js$' | xargs grep -h -c '^test(' | awk '{s+=$1} END {print s}'
 ```
 
@@ -106,15 +106,15 @@ Sediakan token Anda sendiri melalui cara yang aman di jaringan tepercaya. Daftar
 
 Autentikasi hanya memakai cookie `floodalert_auth`. Cookie itu membawa `HttpOnly`, `SameSite=Strict`, dan `Path=/`. Cookie memakai `Secure` hanya bila `FLOODALERT_COOKIE_SECURE` aktif di balik TLS. Perangkat tidak memakai HSTS atau TLS.
 
-Enrolmen hanya menerima POST `/`. Kirim field `t` di badan request. Jangan kirim token di URL. Request enrolmen juga wajib membawa Origin yang sah.
+Enrolmen hanya menerima POST `/`. Kirim token sebagai badan request `text/plain` (bukan field form `t`, bukan query). Jangan kirim token di URL. Request enrolmen juga wajib membawa Origin yang sah.
 
 ```bash
-curl -X POST -H "Origin: http://floodalert.local" -d t=<token> http://floodalert.local/
+curl -X POST -H "Origin: http://floodalert.local" -H "Content-Type: text/plain" --data '<token>' http://floodalert.local/
 ```
 
 GET tidak mengubah state. Tulis `/api/config` hanya melalui POST bertoken. `/api/override` menolak GET dengan 405.
 
-Mutasi wajib membawa Origin dan token. Origin harus sama persis dengan skema `http` atau `https`, authority, dan port tujuan. Fungsi `faOriginAllowed` memeriksa kesamaan itu. Firmware menolak Origin yang salah dengan `Origin ditolak`. Firmware memanggil `server.collectHeaders(...)` untuk header Cookie, Origin, dan Host sebelum `server.begin()` agar ketiga header itu terbaca handler.
+Mutasi wajib membawa Origin dan token. Origin harus sama persis dengan skema `http` atau `https`, authority, dan port tujuan. Fungsi `faOriginAllowed` memeriksa kesamaan itu. Firmware menolak Origin yang salah dengan `Origin ditolak`. Firmware memanggil `server.collectHeaders(...)` untuk header Cookie, Origin, Host, dan Content-Length sebelum `server.begin()` agar keempat header itu terbaca handler.
 
 Firmware membatasi `/api/override` dan tulis `/api/config` sampai satu aksi per 300 ms. Nilai batas itu adalah `ACTION_GATE_MS = 300UL`.
 

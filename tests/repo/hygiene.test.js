@@ -51,6 +51,15 @@ test('tidak ada peninggalan SMARTLUX di berkas FLOODALERT', () => {
   assert.deepEqual(offenders, [], `Peninggalan ditemukan: ${offenders.join(', ')}`);
 });
 
+test('.gitignore menutup artefak dan rahasia yang dilarang', () => {
+  const ignore = read('.gitignore');
+  for (const entry of ['firmware/FLOODALERT/secrets.h',
+                       'firmware/FLOODALERT/public_key.h',
+                       '.pio/', '.slim/', '*.stl']) {
+    assert.ok(ignore.includes(entry), `.gitignore harus memuat ${entry}`);
+  }
+});
+
 test('AGENTS.md memuat gate hardware yang mengikat', () => {
   const agents = read('AGENTS.md');
   assert.match(agents, /foto bagian belakang LCD/i);

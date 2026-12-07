@@ -44,7 +44,7 @@ test('secrets.h dimuat sebelum guard OTA/MQTT (F-02, F-03)', () => {
   assert.ok(secret < stubGuard, 'secrets.h sebelum guard stub MQTT');
   assert.doesNotMatch(ino, /OTA_PASS_LEN/, 'OTA_PASS_LEN sudah tidak dipakai');
   assert.match(ino, /faValidOtaPass\(FLOODALERT_OTA_PASS\)/);
-  assert.match(ino, /strcmp\(FLOODALERT_OTA_PASS, tokenValue\)/);
+  assert.match(ino, /faTokenEquals\(FLOODALERT_OTA_PASS, tokenValue\)/);
 });
 
 test('token dashboard acak, tidak dicetak ke Serial (F-09)', () => {
@@ -159,11 +159,28 @@ test('enrolmen hanya dari badan POST polos, bukan query t', () => {
   assert.match(root, /server\.hasArg\("plain"\)/);
   assert.match(root, /server\.arg\("plain"\)/);
   assert.doesNotMatch(root, /server\.arg\("t"\)/, 'arg t dari query tidak boleh diterima');
+  // Query ?plain= juga masuk tabel argumen yang sama; wajib badan non-kosong
+  // dan tepat satu argumen "plain" agar token tidak datang dari URL.
+  assert.match(root, /faEnrollBodyOnly\(/);
+  assert.match(root, /server\.header\("Content-Length"\)/);
+  assert.match(root, /server\.argName\(0\) == "plain"/);
+  // Penolakan guard dijawab eksplisit, bukan halaman 200 tanpa pesan.
+  assert.match(root, /server\.send\(400, "text\/plain; charset=utf-8",/);
   assert.match(root, /prefs\.putBool\("enrolled", true\) != 1/);
   assert.match(root, /503/);
   const ui = read('firmware/FLOODALERT/web_ui.h');
   assert.match(ui, /POST text\/plain ke \/ dengan badan/);
   assert.doesNotMatch(ui, /field t=/);
+});
+
+test('dokumen enrolmen tidak menyuruh field t atau token di query', () => {
+  for (const file of ['README.md', '.github/SECURITY.md', 'CHANGELOG.md',
+                      'firmware/FLOODALERT/secrets.example.h']) {
+    const doc = read(file);
+    assert.doesNotMatch(doc, /-d t=/, `${file} masih memakai -d t=`);
+    assert.doesNotMatch(doc, /field\s+`?t`?\b/, `${file} masih menyebut field t`);
+  }
+  assert.match(read('README.md'), /Content-Type: text\/plain/);
 });
 
 test('kegagalan persistState dilaporkan pemanggil mutasi sebagai 503', () => {

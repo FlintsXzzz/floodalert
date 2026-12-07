@@ -68,8 +68,14 @@ test('tepat empat env PlatformIO dan broker TEST-NET-1 di flag build', () => {
 });
 
 test('CI menjaga plafon flash 90% di setiap env', () => {
-  assert.equal((ci.match(/p > 90\.0/g) || []).length, 1);
+  // Satu pemeriksaan untuk empat env default, satu untuk build 4-level.
+  assert.equal((ci.match(/p > 90\.0/g) || []).length, 2);
   assert.match(ci, /test "\$pct" -le 90/);
+});
+
+test('CI membangun mode 4-level di kedua toolchain', () => {
+  assert.match(ci, /compiler\.cpp\.extra_flags=-DFLOODALERT_MODE_4LEVEL/);
+  assert.match(ci, /PLATFORMIO_BUILD_FLAGS=-DFLOODALERT_MODE_4LEVEL/);
 });
 
 test('MQTT opsional: kredensial terpisah, TLS terverifikasi, client id non-MAC', () => {

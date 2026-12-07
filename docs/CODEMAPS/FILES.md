@@ -74,7 +74,7 @@ Basis: berkas terlacak git (`git ls-files`). Artefak yang di-gitignore (`.pio/`,
 |---|---|
 | `FLOODALERT.ino` | Glue hardware ESP32; `setup()`/`loop()` non-blok |
 | `logic.h` | Logika murni tanpa Arduino (dipakai firmware + tes native) |
-| `logic4.h` | Logika murni 4-level (hanya build `FLOODALERT_MODE_4LEVEL`) |
+| `logic4.h` | Logika murni + jembatan runtime 4-level (hanya build `FLOODALERT_MODE_4LEVEL`) |
 | `level_sampling.h` | Glue 4-level: peta pin, filter per kanal, `sampleLevels()` |
 | `mqtt.h` | MQTT + discovery, utuh di dalam guard `FLOODALERT_ENABLE_MQTT` |
 | `web_ui.h` | `INDEX_HTML` + `CHART_HTML` sebagai literal `PROGMEM` |

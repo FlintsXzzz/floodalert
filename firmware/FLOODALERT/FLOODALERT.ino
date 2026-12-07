@@ -113,6 +113,8 @@ static const unsigned long ADC_SUBSAMPLE_MS = 5UL;
 #if defined(FLOODALERT_MODE_4LEVEL)
 static const unsigned long LEVEL_SAMPLE_MS = 50UL;
 static const unsigned int LEVEL_DEBOUNCE_NEED = 3u;
+static_assert(LEVEL_DEBOUNCE_NEED >= 1u && LEVEL_DEBOUNCE_NEED <= 64u,
+              "LEVEL_DEBOUNCE_NEED harus 1..64");
 #endif
 static const unsigned long LCD_REFRESH_MS = 1000UL;
 // Splash/boot digambar lebih sering agar spinner terlihat halus (150 ms/frame).
@@ -173,16 +175,22 @@ static float volts = 0.0f;
 // Mulai dalam keadaan curiga: sebelum sampel pertama tiba, jangan tampilkan
 // "AMAN" sebagai keadaan terverifikasi.
 static bool sensorFault = true;
+#if !defined(FLOODALERT_MODE_4LEVEL)
 static FaSensorState sensorStateMachine = FA_SENSOR_FAULT;
 static FaSensorState prevSensorStateMachine = FA_SENSOR_FAULT;
+#endif
 static bool wet = false;
 static bool alarmOn = false;
+#if !defined(FLOODALERT_MODE_4LEVEL)
 static FaAlarmStateData alarmStateMachine = {FA_ALARM_IDLE, 0UL};
 static FaAlarmState prevAlarmStateMachine = FA_ALARM_IDLE;
+#endif
 static bool redOn = false;
 static bool greenOn = false;
 static bool buzzerOn = false;
+#if !defined(FLOODALERT_MODE_4LEVEL)
 static unsigned long lastWetMs = 0;
+#endif
 
 static bool lcdOk = false;
 static uint8_t lcdAddr = LCD_ADDR_PRIMARY;
@@ -190,7 +198,9 @@ static int i2cDevices = 0;
 static bool otaEnabled = false;
 static bool mqttEnabled = false;
 
+#if !defined(FLOODALERT_MODE_4LEVEL)
 static FaSampleWindow adcWindow;
+#endif
 
 #if defined(FLOODALERT_MODE_4LEVEL)
 // Mode 4-level: empat input digital dibaca tiap 50 ms tanpa mengubah jalur ADC
@@ -220,7 +230,9 @@ static int persistedOff = SENSOR_OFF_EXAMPLE;
 static int persistedDelay = DELAY_DEFAULT_S;
 static int persistedMode = FA_MODE_AUTO;
 
+#if !defined(FLOODALERT_MODE_4LEVEL)
 static unsigned long lastSubMs = 0;
+#endif
 static unsigned long lastSensorMs = 0;
 static unsigned long lastHistMs = 0;
 static unsigned long lastLcdMs = 0;
@@ -269,15 +281,15 @@ static void registerMdns() {
 // B-lite OTA events: callbacks only set flags; otaHandle() consumes them
 // after ArduinoOTA.handle() returns. No Serial/delay/network in callbacks,
 // and no onProgress (no percent model).
+#if defined(FLOODALERT_OTA_PASS)
 static FaOtaState otaState = FA_OTA_DISABLED;
 static bool otaStartEvent = false;
 static bool otaEndEvent = false;
 static bool otaErrorEvent = false;
-static void otaOnStart() { otaStartEvent = true; }
-static void otaOnEnd() { otaEndEvent = true; }
-// onError is registered as a lambda in otaSetup(): a named function taking
-// ota_error_t breaks arduino-cli, whose ino2cpp hoists the prototype above
-// the ArduinoOTA.h include where the type is not yet declared.
+#endif
+// Semua callback didaftarkan sebagai lambda di otaSetup(): ino2cpp
+// arduino-cli mem-hoist prototipe fungsi bernama di atas include
+// ArduinoOTA.h, tempat tipe ota_error_t belum dideklarasikan.
 
 static void otaSetup() {
 #if defined(FLOODALERT_OTA_PASS)
@@ -285,7 +297,7 @@ static void otaSetup() {
     Serial.println("OTA tidak aktif: sandi lemah (min 12 karakter, >=3 kelas, bukan char tunggal)");
     return;
   }
-  if (strcmp(FLOODALERT_OTA_PASS, tokenValue) == 0) {
+  if (faTokenEquals(FLOODALERT_OTA_PASS, tokenValue)) {
     Serial.println("OTA tidak aktif: sandi sama dengan token dashboard");
     return;
   }
@@ -306,8 +318,8 @@ static void otaSetup() {
 #else
   Serial.println("OTA: sandi saja, tanpa tanda tangan (integritas != autentisitas)");
 #endif
-  ArduinoOTA.onStart(otaOnStart);
-  ArduinoOTA.onEnd(otaOnEnd);
+  ArduinoOTA.onStart([] { otaStartEvent = true; });
+  ArduinoOTA.onEnd([] { otaEndEvent = true; });
   ArduinoOTA.onError([](ota_error_t) { otaErrorEvent = true; });
   // ArduinoOTA.begin() mendaftarkan _arduinoota ke mDNS yang sudah aktif.
   // registerMdns() memanggil MDNS.end(), jadi layanan dipasang KEMBALI di sana
@@ -571,8 +583,24 @@ static void handleRoot() {
   // Enrolmen hanya lewat badan POST polos (arg "plain"): token tidak boleh
   // datang dari query URL (arg t) karena WebServer menggabungkan query dan
   // badan form, dan URL tertinggal di riwayat/log. Badan polos tidak masuk URL.
-  if (server.method() == HTTP_POST && server.hasArg("plain") &&
-      !server.hasArg("t")) {
+  // Token hanya dari badan POST polos: WebServer menggabungkan argumen query
+  // ke tabel yang sama, sehingga ?plain=<token> juga terlihat oleh
+  // hasArg("plain")/arg("plain"). Wajib ada badan (Content-Length > 0) dan
+  // tepat satu argumen bernama "plain".
+  const int bodyLength = server.header("Content-Length").toInt();
+  const int argCount = server.args();
+  const bool firstArgPlain = argCount > 0 && server.argName(0) == "plain";
+  const bool bodyOnly = faEnrollBodyOnly(
+      server.method() == HTTP_POST, server.hasArg("plain"), server.hasArg("t"),
+      argCount, firstArgPlain, bodyLength > 0);
+  if (!bodyOnly && server.method() == HTTP_POST &&
+      (server.hasArg("plain") || server.hasArg("t"))) {
+    sendHeaders();
+    server.send(400, "text/plain; charset=utf-8",
+                "Token harus di badan POST text/plain tanpa query");
+    return;
+  }
+  if (bodyOnly) {
     const uint32_t ip = faClientIp();
     // Mutasi (termasuk enrolmen) WAJIB mengirim Origin yang cocok persis dengan
     // Host. Klien baris perintah harus menyertakan header Origin yang sah;
@@ -617,6 +645,9 @@ static void handleRoot() {
       return;
     }
     authNoteFailure(ip);
+    sendHeaders();
+    server.send(401, "text/plain; charset=utf-8", "Token tidak valid");
+    return;
   }
   sendHeaders();
   server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
@@ -624,11 +655,12 @@ static void handleRoot() {
 
 // Satu-satunya tempat yang membaca global + WiFi untuk payload status;
 // serialisasi lengkapnya ada di status_json.h (dipakai juga mqtt.h).
-static_assert(BOOT_WIFI == FA_STATUS_BOOT_WIFI &&
-                  BOOT_I2C == FA_STATUS_BOOT_I2C &&
-                  BOOT_READY == FA_STATUS_BOOT_READY &&
-                  NET_CONNECTING == FA_NET_CONNECTING &&
-                  NET_STA == FA_NET_STA && NET_AP == FA_NET_AP,
+static_assert(static_cast<int>(BOOT_WIFI) == static_cast<int>(FA_STATUS_BOOT_WIFI) &&
+                  static_cast<int>(BOOT_I2C) == static_cast<int>(FA_STATUS_BOOT_I2C) &&
+                  static_cast<int>(BOOT_READY) == static_cast<int>(FA_STATUS_BOOT_READY) &&
+                  static_cast<int>(NET_CONNECTING) == static_cast<int>(FA_NET_CONNECTING) &&
+                  static_cast<int>(NET_STA) == static_cast<int>(FA_NET_STA) &&
+                  static_cast<int>(NET_AP) == static_cast<int>(FA_NET_AP),
               "kode snapshot status harus sama dengan enum sketch");
 static FaStatusSnapshot captureStatus() {
   FaStatusSnapshot s{};
@@ -643,7 +675,8 @@ static FaStatusSnapshot captureStatus() {
   s.sensor_on = sensorOn;
   s.sensor_off = sensorOff;
   s.lcd_ok = lcdOk;
-  s.lcd_addr = lcdAddr;
+  // 0 = sentinel "tidak ada LCD"; alamat hanya dilaporkan bila hasil probe.
+  s.lcd_addr = lcdOk ? lcdAddr : 0;
   s.uptime_s = (unsigned long)(millis() / 1000UL);
   s.mode = mode;
   s.delay_s = delayS;
@@ -970,11 +1003,6 @@ static unsigned long faLcdElapsedMs() {
 // Menyusun satu layar 20x4 sesuai state aktif. Semua baris selalu tepat 20
 // karakter setelah faPadRow, jadi tidak ada sisa karakter dari layar lama.
 static void refreshLcd() {
-  if (!lcdOk || !lcd) return;
-  char line[LCD_COLUMNS + 1];
-  char text[LCD_COLUMNS + 1];
-  char src[LCD_ROWS][LCD_COLUMNS + 1];
-
   const bool setupDone = (bootPhase == BOOT_READY);
   const unsigned long elapsed = faLcdElapsedMs();
   const unsigned long spinMs = millis() - lcdBootMs;
@@ -993,6 +1021,12 @@ static void refreshLcd() {
       prevLcdKey = lcdKeyNow;
     }
   }
+
+  // Guard setelah pemilihan state: tanpa LCD pun state tetap maju sehingga
+  // kadens animasi tidak tersangkut di layar splash selamanya.
+  if (!lcdOk || !lcd) return;
+  char line[LCD_COLUMNS + 1];
+  char src[LCD_ROWS][LCD_COLUMNS + 1];
 
   switch (lcdState) {
     case FA_LCD_SPLASH:  // SCREEN 1 - POWER ON
@@ -1098,11 +1132,14 @@ static void refreshLcd() {
       snprintf(src[3], sizeof(src[3]), "MODE:%s", faModeKeyFor(mode));
     }
 #else
+    {
+      char text[LCD_COLUMNS + 1];
       snprintf(src[0], sizeof(src[0]), "FLOODALERT SYSTEM");
       snprintf(src[1], sizeof(src[1]), "STATUS: AMAN");
       snprintf(text, sizeof(text), "ADC:%4d  V:%4.2f", raw, volts);
       snprintf(src[2], sizeof(src[2]), "%s", text);
       snprintf(src[3], sizeof(src[3]), "MODE:%s", faModeKeyFor(mode));
+    }
 #endif
       break;
   }
@@ -1267,8 +1304,10 @@ void setup() {
   server.on("/api/history", handleHistory);
   server.on("/api/export", handleExport);
   server.on("/chart", handleChart);
-  const char *collectHeaders[] = {"Cookie", "Origin", "Host"};
-  server.collectHeaders(collectHeaders, 3);
+  // Content-Length ikut dikumpulkan: enrolmen menolak token dari query
+  // dengan mewajibkan badan POST yang tidak kosong.
+  const char *collectHeaders[] = {"Cookie", "Origin", "Host", "Content-Length"};
+  server.collectHeaders(collectHeaders, 4);
   server.begin();
   bootPhase = BOOT_READY;
   // Animasi splash dihitung dari akhir setup agar terlihat penuh setelah
@@ -1334,8 +1373,7 @@ void loop() {
     lastHistMs = now;
     sampleHistory();
   }
-  const bool animating = (lcdState == FA_LCD_SPLASH || lcdState == FA_LCD_LOGO ||
-                          lcdState == FA_LCD_BOOT);
+  const bool animating = faLcdAnimating(lcdState);
   if (now - lastLcdMs >= (animating ? LCD_ANIM_MS : LCD_REFRESH_MS)) {
     lastLcdMs = now;
     refreshLcd();

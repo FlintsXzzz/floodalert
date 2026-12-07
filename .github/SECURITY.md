@@ -45,10 +45,11 @@ tetap PENDING.
 - Token **tidak boleh dikirim di query URL**. Autentikasi hanya melalui cookie
   `floodalert_auth` (`HttpOnly; SameSite=Strict; Path=/`; flag `Secure` ditambah
   hanya bila `FLOODALERT_COOKIE_SECURE` dan dilayani di balik TLS; tidak ada
-  HSTS). Enrolmen hanya **POST `/`** dengan field `t` di badan request (bukan
-  URL), memerlukan Origin sah, menyimpan `enrolled`, mengembalikan `302` +
-  `Set-Cookie`, token tidak dikembalikan. Contoh baris perintah perlu header
-  Origin, mis. `curl -X POST -H "Origin: http://floodalert.local" -d t=<token> http://floodalert.local/`.
+  HSTS). Enrolmen hanya **POST `/`** dengan token di badan `text/plain` (bukan
+  field form `t`, bukan URL), memerlukan Origin sah, menyimpan `enrolled`,
+  mengembalikan `302` + `Set-Cookie`, token tidak dikembalikan. Contoh baris
+  perintah perlu header Origin, mis.
+  `curl -X POST -H "Origin: http://floodalert.local" -H "Content-Type: text/plain" --data '<token>' http://floodalert.local/`.
   Firmware tidak memakai header `X-FLOODALERT-TOKEN`.
 - Header keamanan pada semua respons (`sendHeaders()`):
   `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline';
@@ -57,7 +58,7 @@ tetap PENDING.
   `Referrer-Policy: no-referrer`; `Cache-Control: no-store`. Tidak ada klaim TLS.
 - `server.collectHeaders` dipanggil sebelum `server.begin()` dengan array nama
   header (bukan inisialisasi kurung-kurawal): `const char *collectHeaders[] =
-  {"Cookie", "Origin", "Host"}; server.collectHeaders(collectHeaders, 3);`.
+  {"Cookie", "Origin", "Host", "Content-Length"}; server.collectHeaders(collectHeaders, 4);`.
 
 ### Proteksi endpoint dan Origin
 
@@ -159,8 +160,8 @@ tetap PENDING.
 
 ## Pembaruan 2026-11-29
 
-- `server.collectHeaders` wajib dipanggil sebelum `server.begin()` dengan array nama header, bukan inisialisasi kurung-kurawal: `const char *collectHeaders[] = {"Cookie", "Origin", "Host"}; server.collectHeaders(collectHeaders, 3);`. Bentuk `server.collectHeaders({"Cookie","Origin","Host"}, 3)` sudah **tidak** dipakai; tanpa ini `server.header("Cookie")` kosong dan endpoint terlindungi menolak akses.
-- Cookie `floodalert_auth` memakai `HttpOnly; SameSite=Strict; Path=/`; flag `Secure` ditambah hanya bila `FLOODALERT_COOKIE_SECURE` (dan dilayani di balik TLS); tidak ada HSTS. Token tidak pernah dikirim di query URL dan tidak dicetak; enrollment hanya melalui POST ke `/` dengan field `t` + Origin sah.
+- `server.collectHeaders` wajib dipanggil sebelum `server.begin()` dengan array nama header, bukan inisialisasi kurung-kurawal: `const char *collectHeaders[] = {"Cookie", "Origin", "Host", "Content-Length"}; server.collectHeaders(collectHeaders, 4);`. Bentuk `server.collectHeaders({"Cookie",...}, 4)` sudah **tidak** dipakai; tanpa ini `server.header("Cookie")` kosong dan endpoint terlindungi menolak akses.
+- Cookie `floodalert_auth` memakai `HttpOnly; SameSite=Strict; Path=/`; flag `Secure` ditambah hanya bila `FLOODALERT_COOKIE_SECURE` (dan dilayani di balik TLS); tidak ada HSTS. Token tidak pernah dikirim di query URL dan tidak dicetak; enrollment hanya melalui POST ke `/` dengan badan `text/plain` + Origin sah.
 - Validasi Origin memakai `faOriginAllowed()`: skema harus http/https, authority (host + port) sama persis dengan `Host` (case-insensitive), port default dinormalisasi, port eksplisit valid, serta menolak userinfo/path/query/fragment/suffix-domain; Origin hilang ditolak; `Origin ditolak`. Pemeriksaan `endsWith(host)` sudah dihapus.
 - `/api/config` dan `/api/override` menerima penulisan hanya dengan POST (405 untuk metode lain); Origin + token wajib; keduanya tetap memakai pembatas laju `ACTION_GATE_MS = 300UL`; GET tidak memutasi.
 - Token dashboard bukan turunan MAC, bukan konstanta, tidak dicetak; random 128-bit (32 hex) atau `FLOODALERT_TOKEN` valid. Perangkat ditujukan untuk LAN tepercaya; TLS tidak diimplementasikan pada dashboard.

@@ -43,20 +43,33 @@ test('peta GPIO level firmware dan dashboard sama', () => {
   assert.equal(new Set(firmwarePins).size, 4, 'pin level harus unik');
   assert.match(sampling, /LEVEL_PINS\[FA_LEVEL_COUNT\] = \{PIN_LEVEL1, PIN_LEVEL2, PIN_LEVEL3, PIN_LEVEL4\};/);
   assert.doesNotMatch(sampling, /int pin;/, 'LevelChannel tidak boleh menyimpan salinan pin');
-  // Baca/filter/bridge sampleLevels(): polaritas cfg, sumber waktu millis(),
-  // dan assignment bridge ke global dikunci tekstual. Membalik cfg atau
-  // memakai waktu konstan harus gagal di sini, bukan lolos ke build gated.
-  assert.equal((sampling.match(/\{\{true\}, \{\}\}/g) || []).length, 4,
-    'cfg semua kanal harus {true} (invert aktif-LOW sampai §7 terbukti)');
-  assert.match(sampling, /faInputActive\(digitalRead\(LEVEL_PINS\[i\]\) == HIGH, &levelChannels\[i\]\.cfg\)/);
-  assert.match(sampling, /faLevelFilterUpdate\(&levelChannels\[i\]\.filter, act, millis\(\)\)/);
-  assert.match(sampling, /sensorFault = faLevelFault\(&levelActive\);/);
-  assert.match(sampling, /wet = levelStatus != FA_NORMAL;/);
-  assert.match(sampling, /alarmOn = \(levelStatus == FA_BAHAYA\) \|\| mode == FA_MODE_TEST;/);
-  assert.match(sampling, /if \(LEVEL_PINS\[i\] == PIN_LEVEL_STROBE\) \{\s*\n\s*faLevelFilterInitPulse\(&ch\.filter, FA_PULSE_WINDOW_MS\);/,
+  // Glue hanya membaca pin lalu meneruskan hasil bridge murni; seluruh
+  // keputusan (polaritas, filter, histeresis, fault, alarm) ada di logic4.h.
+  const logic4 = read('firmware/FLOODALERT/logic4.h');
+  assert.match(sampling, /rawHigh\[i\] = digitalRead\(LEVEL_PINS\[i\]\) == HIGH;/);
+  assert.match(sampling, /faLevelRuntimeInit\(&levelRuntime, true, strobeIndex, FA_PULSE_WINDOW_MS,\s*LEVEL_DEBOUNCE_NEED\);/);
+  assert.match(sampling, /faLevelRuntimeUpdate\(\s*&levelRuntime, rawHigh, millis\(\), mode == FA_MODE_TEST, LEVEL_FAULT_HOLD_MS\)/);
+  assert.match(sampling, /LEVEL_FAULT_HOLD_MS =\s*FA_PULSE_WINDOW_MS \+ LEVEL_DEBOUNCE_NEED \* LEVEL_SAMPLE_MS;/);
+  assert.match(sampling, /levelActive\[i\] = r\.active\[i\];/);
+  assert.match(sampling, /levelStatus = r\.status;/);
+  assert.match(sampling, /levelWater = r\.water;/);
+  assert.match(sampling, /sensorFault = r\.fault;/);
+  assert.match(sampling, /wet = r\.wet;/);
+  assert.match(sampling, /alarmOn = r\.alarm;/);
+  // Mode 4-level tidak pernah meng-drive LED/buzzer (ADR-0002).
+  assert.match(sampling, /redOn = false;/);
+  assert.match(sampling, /greenOn = false;/);
+  assert.doesNotMatch(sampling, /buzzerOn\s*=/);
+  assert.doesNotMatch(sampling, /digitalWrite|pinMode/);
+  // Keputusan murni di logic4.h.
+  assert.match(logic4, /if \(i == strobeIndex\) \{\s*\n\s*faLevelFilterInitPulse\(&rt->filter\[i\], pulseWindowMs\);/,
     'kanal strobo harus memakai faLevelFilterInitPulse');
-  assert.match(sampling, /\} else \{\s*\n\s*faLevelFilterInitDebounced\(&ch\.filter, LEVEL_DEBOUNCE_NEED\);/,
+  assert.match(logic4, /faLevelFilterInitDebounced\(&rt->filter\[i\], debounceNeed\);/,
     'kanal non-strobo harus memakai faLevelFilterInitDebounced');
+  assert.match(logic4, /faInputActive\(rawHigh\[i\], &rt->cfg\[i\]\)/);
+  assert.match(logic4, /faLevelFilterUpdate\(&rt->filter\[i\], act, nowMs\)/);
+  assert.match(logic4, /out\.fault = faFaultHoldUpdate\(&rt->faultHold, faLevelFault\(&out\.active\),\s*nowMs, faultHoldMs\);/);
+  assert.match(logic4, /out\.alarm = faWarningAlarm\(out\.status\) \|\| testMode;/);
   const includeAt = ino.indexOf('#include "level_sampling.h"');
   assert.ok(includeAt >= 0, 'include level_sampling.h tidak ditemukan');
   for (const marker of [

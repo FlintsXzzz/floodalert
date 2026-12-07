@@ -149,16 +149,6 @@ static inline bool faLevelFilterUpdate(FaLevelFilter *f, bool active, unsigned l
   return faDebUpdate(&f->deb, active);
 }
 
-// Cari tingkat tertinggi yang aktif; indeks 3 = BAHAYA ... indeks 0 = NORMAL.
-// Tidak ada saluran aktif -> NORMAL.
-static inline int faHighestActiveLevel(const bool (*active)[FA_LEVEL_COUNT]) {
-  if (active == nullptr) return FA_NORMAL;
-  for (int i = FA_LEVEL_COUNT - 1; i >= 0; --i) {
-    if ((*active)[i]) return i;
-  }
-  return FA_NORMAL;
-}
-
 // Elektroda basah tertinggi: 0 bila tidak ada (atau array null), sebaliknya
 // indeks elektroda aktif + 1 (1..4). active[0]=L1 (terendah) ... active[3]=L4.
 static inline int faHighestWetElectrode(const bool (*active)[FA_LEVEL_COUNT]) {
@@ -169,13 +159,23 @@ static inline int faHighestWetElectrode(const bool (*active)[FA_LEVEL_COUNT]) {
   return 0;
 }
 
-// Tingkat status dari jumlah elektroda basah: L1 -> WASPADA, L2 -> SIAGA,
-// L3/L4 -> BAHAYA. Nilai di-clamp ke 0..3; array null -> NORMAL.
+// Skala peringatan firmware 0..3 diturunkan dari skala air 0..4: L1 -> WASPADA,
+// L2 -> SIAGA, L3 (SIAGA TINGGI) dan L4 (BAHAYA) -> kode peringatan BAHAYA.
+// Label tampilan tetap memakai skala air 5-level (faWaterLevelLabel).
+static inline int faWaterLevelToWarning(int waterLevel) {
+  if (waterLevel < FA_NORMAL) return FA_NORMAL;
+  if (waterLevel > FA_BAHAYA) return FA_BAHAYA;
+  return waterLevel;
+}
+
+// Alarm aktif sejak SIAGA TINGGI (water level 3), bukan hanya BAHAYA (4).
+static inline bool faWarningAlarm(int warning) {
+  return warning >= FA_BAHAYA;
+}
+
+// Tingkat peringatan dari elektroda basah tertinggi; array null -> NORMAL.
 static inline int faStatusLevel(const bool (*active)[FA_LEVEL_COUNT]) {
-  int level = faHighestWetElectrode(active);
-  if (level < FA_NORMAL) level = FA_NORMAL;
-  if (level > FA_BAHAYA) level = FA_BAHAYA;
-  return level;
+  return faWaterLevelToWarning(faHighestWetElectrode(active));
 }
 
 // Celah level: benar bila ada elektroda kering di bawah elektroda basah
@@ -191,6 +191,41 @@ static inline bool faLevelFault(const bool (*active)[FA_LEVEL_COUNT]) {
     }
   }
   return false;
+}
+
+// Konfirmasi fault: pola celah harus bertahan `holdMs` sebelum dilaporkan.
+// Alasannya, kanal berjendela pulsa dapat menahan aktif hingga satu jendela
+// setelah kanal berdebounce lain sudah kering; itu transien, bukan fault.
+struct FaFaultHold {
+  bool raw;
+  bool confirmed;
+  unsigned long sinceMs;
+  unsigned int clearSeen;
+};
+
+// Satu sampel bukan-fault tidak langsung menghapus konfirmasi: noise sesaat
+// pada pola celah statis tidak boleh menunda fault selamanya.
+static const unsigned int FA_FAULT_CLEAR_NEED = 3u;
+
+static inline bool faFaultHoldUpdate(FaFaultHold *h, bool raw, unsigned long nowMs,
+                                     unsigned long holdMs) {
+  if (h == nullptr) return raw;
+  if (!raw) {
+    if (h->raw && ++h->clearSeen >= FA_FAULT_CLEAR_NEED) {
+      h->raw = false;
+      h->confirmed = false;
+      h->clearSeen = 0;
+    }
+    return h->confirmed;
+  }
+  h->clearSeen = 0;
+  if (!h->raw) {
+    h->raw = true;
+    h->sinceMs = nowMs;
+  }
+  // Selisih 32-bit eksplisit: host memakai unsigned long 64-bit, millis ESP32 32-bit.
+  if ((uint32_t)(nowMs - h->sinceMs) >= (uint32_t)holdMs) h->confirmed = true;
+  return h->confirmed;
 }
 
 // Nama tampilan tingkat (huruf besar); nilai tidak dikenal -> "NORMAL".
@@ -304,4 +339,74 @@ static inline bool faValidDebounceNeed(unsigned int need) {
 // Tingkat valid harus berada di rentang 0..3.
 static inline bool faValidLevel(int level) {
   return level >= FA_NORMAL && level < FA_LEVEL_COUNT;
+}
+
+// --- Integrasi murni empat kanal -------------------------------------------
+// Seluruh keputusan mode 4-level (filter per kanal, histeresis, fault, level,
+// wet, alarm) dapat diuji di host; glue hanya menyediakan digitalRead/millis.
+struct FaLevelRuntime {
+  FaInputConfig cfg[FA_LEVEL_COUNT];
+  FaLevelFilter filter[FA_LEVEL_COUNT];
+  FaLevelHysteresis hyst;
+  FaFaultHold faultHold;
+  bool initialized;
+};
+
+struct FaLevelReading {
+  bool active[FA_LEVEL_COUNT];
+  int status;
+  int water;
+  bool fault;
+  bool wet;
+  bool alarm;
+};
+
+// Naik dikonfirmasi lebih cepat daripada turun agar level tidak berkedip.
+static const unsigned int FA_LEVEL_UP_NEED = 1u;
+static const unsigned int FA_LEVEL_DOWN_NEED = 2u;
+
+// strobeIndex = indeks kanal berjendela pulsa (-1 bila tidak ada). Kanallain
+// memakai debounce `debounceNeed` sampel.
+static inline void faLevelRuntimeInit(FaLevelRuntime *rt, bool invertAll,
+                                      int strobeIndex, unsigned long pulseWindowMs,
+                                      unsigned int debounceNeed) {
+  if (rt == nullptr) return;
+  for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
+    rt->cfg[i].invert = invertAll;
+    if (i == strobeIndex) {
+      faLevelFilterInitPulse(&rt->filter[i], pulseWindowMs);
+    } else {
+      faLevelFilterInitDebounced(&rt->filter[i], debounceNeed);
+    }
+  }
+  faLevelHystInit(&rt->hyst, FA_NORMAL);
+  rt->faultHold.raw = false;
+  rt->faultHold.confirmed = false;
+  rt->faultHold.sinceMs = 0UL;
+  rt->faultHold.clearSeen = 0;
+  rt->initialized = true;
+}
+
+// rawHigh[i] = digitalRead(pin i) == HIGH. testMode = mode TEST sketch;
+// logic4.h tetap bebas logic.h sehingga tidak merujuk FA_MODE_TEST.
+static inline FaLevelReading faLevelRuntimeUpdate(FaLevelRuntime *rt,
+                                                  const bool rawHigh[FA_LEVEL_COUNT],
+                                                  unsigned long nowMs, bool testMode,
+                                                  unsigned long faultHoldMs) {
+  FaLevelReading out = {};
+  if (rt == nullptr || !rt->initialized || rawHigh == nullptr) return out;
+  for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
+    const bool act = faInputActive(rawHigh[i], &rt->cfg[i]);
+    out.active[i] = faLevelFilterUpdate(&rt->filter[i], act, nowMs);
+  }
+  // Satu sumber histeretik pada skala air 0..4; status peringatan diturunkan
+  // darinya agar water_level, status, dan alarm tidak saling bertentangan.
+  out.water = faLevelHystUpdate(&rt->hyst, faHighestWetElectrode(&out.active),
+                                FA_LEVEL_UP_NEED, FA_LEVEL_DOWN_NEED);
+  out.status = faWaterLevelToWarning(out.water);
+  out.fault = faFaultHoldUpdate(&rt->faultHold, faLevelFault(&out.active),
+                               nowMs, faultHoldMs);
+  out.wet = out.status != FA_NORMAL;
+  out.alarm = faWarningAlarm(out.status) || testMode;
+  return out;
 }

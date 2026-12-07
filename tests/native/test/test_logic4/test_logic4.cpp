@@ -13,24 +13,6 @@ void test_fa4_level_key(void) {
   TEST_ASSERT_EQUAL_STRING("normal", faLevelKey(42));
 }
 
-void test_fa4_highest_active_level_all_combos(void) {
-  // Semua 16 kombinasi keempat saluran aktif -> tingkat tertinggi.
-  for (int mask = 0; mask < 16; ++mask) {
-    bool active[4] = {false, false, false, false};
-    for (int i = 0; i < 4; ++i) {
-      active[i] = ((mask >> i) & 1) != 0;
-    }
-    int expected = FA_NORMAL;
-    for (int i = 3; i >= 0; --i) {
-      if ((mask & (1 << i)) != 0) {
-        expected = i;
-        break;
-      }
-    }
-    TEST_ASSERT_EQUAL_INT(expected, faHighestActiveLevel(&active));
-  }
-}
-
 void test_fa4_input_active_normal_and_invert(void) {
   FaInputConfig cfgNormal = {false};
   TEST_ASSERT_TRUE(faInputActive(true, &cfgNormal));
@@ -246,15 +228,17 @@ void test_fa4_fault_gap_all_combos(void) {
     for (int i = 0; i < 4; ++i) {
       active[i] = ((mask >> i) & 1) != 0;
     }
-    bool expected = false;
-    bool sawDry = false;
+    // Rumusan independen: pola kontigu dari bawah bila jumlah basah sama
+    // dengan indeks tertinggi + 1; selisihnya berarti ada kering di bawah basah.
+    int wetCount = 0;
+    int highest = 0;
     for (int i = 0; i < 4; ++i) {
-      if (!active[i]) {
-        sawDry = true;
-      } else if (sawDry) {
-        expected = true;
+      if (active[i]) {
+        ++wetCount;
+        highest = i + 1;
       }
     }
+    const bool expected = wetCount != highest;
     TEST_ASSERT_EQUAL(expected, faLevelFault(&active));
   }
   // Kasus terselubung: kering di atas basah bukan celah; sebaliknya ya.
@@ -283,6 +267,55 @@ void test_fa4_water_level_from_active_and_label(void) {
   TEST_ASSERT_EQUAL_INT(0, faWaterLevelFromActive(nullptr));
   TEST_ASSERT_EQUAL_STRING("NORMAL", faWaterLevelLabel(-1));
   TEST_ASSERT_EQUAL_STRING("NORMAL", faWaterLevelLabel(5));
+}
+
+void test_fa4_fault_hold(void) {
+  FaFaultHold h = {false, false, 0, 0};
+  const unsigned long hold = 1150UL;
+  // Tanpa celah: tidak ada fault.
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&h, false, 0UL, hold));
+  // Celah singkat (surut air ~1 s) tidak dilaporkan.
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&h, true, 50UL, hold));
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&h, true, 1050UL, hold));
+  for (unsigned long t = 1100UL; t <= 1200UL; t += 50UL) {
+    TEST_ASSERT_FALSE(faFaultHoldUpdate(&h, false, t, hold));
+  }
+  // Celah statis dikonfirmasi setelah hold.
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&h, true, 2000UL, hold));
+  TEST_ASSERT_TRUE(faFaultHoldUpdate(&h, true, 3200UL, hold));  // 1200 ms
+  // Satu-dua sampel bersih tidak langsung menghapus konfirmasi.
+  TEST_ASSERT_TRUE(faFaultHoldUpdate(&h, false, 3250UL, hold));
+  TEST_ASSERT_TRUE(faFaultHoldUpdate(&h, false, 3300UL, hold));
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&h, false, 3350UL, hold));
+  // Noise satu sampel di tengah celah statis tidak menunda konfirmasi.
+  FaFaultHold n = {false, false, 0, 0};
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&n, true, 0UL, hold));
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&n, true, 1100UL, hold));
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&n, false, 1150UL, hold));
+  TEST_ASSERT_TRUE(faFaultHoldUpdate(&n, true, 1200UL, hold));
+  // Wrap millis: mulai besar, sekarang kecil; selisih unsigned tetap benar.
+  FaFaultHold w = {true, false, 0xFFFFFF00UL, 0};
+  TEST_ASSERT_FALSE(faFaultHoldUpdate(&w, true, 0x00000100UL, hold));  // 512 ms
+  TEST_ASSERT_TRUE(faFaultHoldUpdate(&w, true, 0x00000500UL, hold));   // 1536 ms
+  // hold 0 -> langsung dilaporkan.
+  FaFaultHold z = {false, false, 0, 0};
+  TEST_ASSERT_TRUE(faFaultHoldUpdate(&z, true, 5UL, 0UL));
+}
+
+void test_fa4_warning_alarm_semantics(void) {
+  // Skala peringatan 0..3 dipetakan dari skala air 0..4.
+  TEST_ASSERT_EQUAL_INT(FA_NORMAL, faWaterLevelToWarning(0));
+  TEST_ASSERT_EQUAL_INT(FA_WASPADA, faWaterLevelToWarning(1));
+  TEST_ASSERT_EQUAL_INT(FA_SIAGA, faWaterLevelToWarning(2));
+  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faWaterLevelToWarning(3));
+  TEST_ASSERT_EQUAL_INT(FA_BAHAYA, faWaterLevelToWarning(4));
+  // Alarm aktif sejak SIAGA TINGGI (water 3), bukan hanya BAHAYA (water 4).
+  TEST_ASSERT_FALSE(faWarningAlarm(faWaterLevelToWarning(2)));
+  TEST_ASSERT_TRUE(faWarningAlarm(faWaterLevelToWarning(3)));
+  TEST_ASSERT_TRUE(faWarningAlarm(faWaterLevelToWarning(4)));
+  // Layar alarm memakai label skala air yang sama dengan skala tampilan.
+  TEST_ASSERT_EQUAL_STRING("SIAGA TINGGI", faWaterLevelLabel(3));
+  TEST_ASSERT_EQUAL_STRING("BAHAYA", faWaterLevelLabel(4));
 }
 
 void test_fa4_level_bar_sized_buffer(void) {
@@ -405,7 +438,6 @@ void test_fa4_zero_need_debouncer_inert(void) {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa4_level_key);
-  RUN_TEST(test_fa4_highest_active_level_all_combos);
   RUN_TEST(test_fa4_input_active_normal_and_invert);
   RUN_TEST(test_fa4_debouncer_stability);
   RUN_TEST(test_fa4_zero_need_debouncer_inert);
@@ -417,6 +449,8 @@ int main() {
   RUN_TEST(test_fa4_level_name_and_bar);
   RUN_TEST(test_fa4_fault_gap_all_combos);
   RUN_TEST(test_fa4_water_level_from_active_and_label);
+  RUN_TEST(test_fa4_fault_hold);
+  RUN_TEST(test_fa4_warning_alarm_semantics);
   RUN_TEST(test_fa4_level_bar_sized_buffer);
   RUN_TEST(test_fa4_pulse_window);
   RUN_TEST(test_fa4_level_filter);
