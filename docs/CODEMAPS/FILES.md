@@ -44,7 +44,7 @@ Basis: berkas terlacak git (`git ls-files`). Artefak yang di-gitignore (`.pio/`,
 | `CHANGELOG.md` | Riwayat perubahan (dikecualikan hygiene + codemap hash) |
 | `LICENSE` | Lisensi |
 | `.gitignore` | Pengecualian build/artefak/rahasia |
-| `Juknis.pdf`, `Pembagian.pdf` | Dokumen pendukung ujian (biner) |
+| `Juknis.md`, `Pembagian.md` | Dokumen pendukung ujian (Markdown) |
 
 ## `.github/`
 

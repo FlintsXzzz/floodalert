@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/FlintsXzzz/floodalert/security/advisories/new
     about: Gunakan pelaporan privat untuk masalah keamanan, bukan Issue publik.
   - name: Petunjuk teknis ujian praktik
-    url: https://github.com/FlintsXzzz/floodalert/blob/main/Juknis.pdf
+    url: https://github.com/FlintsXzzz/floodalert/blob/main/Juknis.md
     about: Baca juknis sebelum mengusulkan perubahan pada format proposal.

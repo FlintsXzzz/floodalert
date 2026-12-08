@@ -152,8 +152,8 @@ tetap PENDING.
   pribadi siswa. `secrets.h` dan `public_key.h` git-ignored. Pertahankan
   placeholder `[Isi]` untuk NIS dan data hasil pengujian sampai diisi secara
   sengaja oleh kelompok.
-- `Juknis.pdf` dan `Pembagian.pdf` ikut disalin dari proyek lama yang sudah
-  publik. Periksa kembali isi `Pembagian.pdf` bila data anggota tidak ingin
+- `Juknis.md` dan `Pembagian.md` ikut disalin dari proyek lama yang sudah
+  publik. Periksa kembali isi `Pembagian.md` bila data anggota tidak ingin
   dipublikasikan; berkas dapat dihapus dari repositori ini.
 - Workflow CI hanya memiliki izin `contents: read`, tidak memakai secrets,
   dan tidak mengunggah artefak. Dependabot hanya memantau versi GitHub Actions.

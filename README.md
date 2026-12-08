@@ -26,7 +26,7 @@ Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL
 | `docs/QUALITY-BAR.md` | Enam perintah verifikasi dan definisi selesai |
 | `docs/lcd-ascii-ui.md` | State machine layar LCD, bahasa desain ASCII, dan pengujian tampilan |
 | `docs/calibration.md` | Prosedur kalibrasi LCD, ambang, dan buzzer |
-| `Juknis.pdf`, `Pembagian.pdf` | Petunjuk teknis dan data pembagian kelompok |
+| `Juknis.md`, `Pembagian.md` | Petunjuk teknis dan data pembagian kelompok |
 | `LICENSE` | MIT untuk kode, CC BY 4.0 untuk proposal |
 
 Hitung ulang hitungan tes pada tabel itu dengan perintah berikut.
