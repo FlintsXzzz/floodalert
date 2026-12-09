@@ -13,7 +13,8 @@ export type SignalState = 'ok' | 'stale' | 'fault' | 'unknown';
 
 export interface SensorChannel {
   id: ChannelId;
-  gpio: 32 | 33 | 34 | 35;
+  /** GPIO number for the active pin profile (see firmware pin_profile.h). */
+  gpio: number;
   /** Electrode is wet (circuit conducting) after firmware debounce. */
   active: boolean;
   signal: SignalState;

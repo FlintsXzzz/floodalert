@@ -46,7 +46,7 @@ gangguan menyamar sebagai kondisi aman.
 
 Diagram di halaman ini adalah mode default 1-level. Pada mode 4-level
 (`FLOODALERT_MODE_4LEVEL`, ADR-0002) sub-sampel ADC diganti pembacaan digital
-GPIO32–35 (L1–L4) tiap 50 ms oleh `sampleLevels()`; LED level dan buzzer
+pin level profil `pin_profile.h` (L1–L4; default GPIO32–35, MiniKit GPIO25/18/27/32) tiap 50 ms oleh `sampleLevels()`; LED level dan buzzer
 digerakkan rangkaian transistor papan (ESP32 tidak men-drive GPIO25/26/27),
 celah elektroda tampil sebagai fault, dan status menambah 15 kunci dashboard.
 

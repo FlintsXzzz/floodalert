@@ -56,8 +56,8 @@ Implementation hint: keep a ring buffer of about 200 `{t, level}` entries in RAM
 
 ## Firmware work needed
 
-1. Read GPIO32/33/34/35 as digital inputs. GPIO34 and GPIO35 need external pull resistors. Debounce each input (for example, 3 equal reads 50 ms apart).
-2. Compute `water_level` as the highest wet electrode. Decide between the **5-state** model (this brief) and the **4-state** `logic4.h` on the upstream branch. In `logic4.h`, electrode 1 alone maps to NORMAL; with this contract that reading would show as a disagreement.
+1. Read L1–L4 as digital inputs from the configured profile (`firmware/FLOODALERT/pin_profile.h`): default GPIO32/33/34/35, MiniKit GPIO25/18/27/32. Pins without internal pulls need external pull resistors. Debounce each input (for example, 3 equal reads 50 ms apart).
+2. Compute `water_level` as the highest wet electrode. The current `logic4.h` implements the 5-state model: electrode 1 alone maps to WASPADA (water level 1).
 3. Serve `/api/status` with `Content-Type: application/json` and `Cache-Control: no-store`.
 4. Add `Access-Control-Allow-Origin` for the dashboard's origin if the dashboard is not served from the ESP32 itself. Serving the built `dist/` from the device's flash (LittleFS) avoids CORS entirely.
 5. Optionally, sync time with NTP so `timestamp` is meaningful.

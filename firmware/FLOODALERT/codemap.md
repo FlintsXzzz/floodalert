@@ -9,7 +9,8 @@ ditest di host. Firmware membaca sensor konduktivitas, memutuskan basah/kering
 dengan histeresis, menyalakan LED/buzzer, merender LCD 2004, melayani dashboard
 HTTP, menyimpan kalibrasi ke NVS, dan menyediakan OTA serta MQTT opsional.
 Mode default satu tingkat peringatan saja: normal atau bahaya; mode 4-level
-opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`.
+opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca pin level sesuai profil
+`pin_profile.h` (default GPIO32–35, MiniKit GPIO25/18/27/32) via `logic4.h`.
 
 ## Design
 
@@ -108,8 +109,9 @@ opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) membaca GPIO32–35 via `logic4.h`
   `delayS` detik tanpa basah; `faOutputPolicy` menghasilkan `redOn`/
   `greenOn`/`buzzerOn` yang ditulis ke GPIO26/27/25 via `digitalWrite`.
 - Mode 4-level: `sampleLevels()` setiap `LEVEL_SAMPLE_MS` (50 ms) membaca
-  GPIO32–35 (GPIO34 memakai jendela pulsa strobo, kanal lain debounce
-  3 sampel), lalu menjembatani `wet`/`alarmOn`/`sensorFault` untuk
+  pin level profil `pin_profile.h` (kanal strobo memakai jendela pulsa,
+  kanal lain debounce 3 sampel), lalu menjembatani
+  `wet`/`alarmOn`/`sensorFault` untuk
   LCD/status/MQTT yang sama — tanpa `digitalWrite`;
   LED level dan buzzer milik hardware papan indikator.
 - LCD: `refreshLcd()` memilih state dengan `faLcdChooseState`, merender

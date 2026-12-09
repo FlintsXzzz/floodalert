@@ -25,7 +25,7 @@ jalur daya USB/5 V/3V3; semua V/I/R/P dan ambang dari pengukuran nyata.
 Pinout yang harus cocok dengan firmware (`firmware/FLOODALERT/`): sensor
 konduktivitas GPIO34 (ADC1, input-only, ≤3,3 V); LED merah GPIO26 + 220 Ω;
 LED hijau GPIO27 + 220 Ω; buzzer GPIO25; LCD I2C GPIO21/GPIO22 (0x27/0x3F).
-Mode 4-level: elektroda L1–L4 ke GPIO32/33/34/35 sebagai input digital
+Mode 4-level: elektroda L1–L4 ke pin profil `pin_profile.h` (default GPIO32/33/34/35, MiniKit GPIO25/18/27/32) sebagai input digital
 (≤3,3 V di pin; LED level + buzzer digerakkan papan transistor, bukan ESP32 —
 rincian `docs/calibration.md` §7).
 ESP32 DevKit ditampung di `case()`; bukaan LCD/LED/buzzer di `lid()`; kabel

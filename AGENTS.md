@@ -43,7 +43,8 @@ node --test tests/repo/*.test.js
 
 - Mode default satu tingkat peringatan saja: normal atau bahaya. Mode 4-level opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002) menambah label NORMAL/WASPADA/SIAGA/SIAGA TINGGI/BAHAYA dari empat elektroda digital; tidak ada level WARNING/DANGER tambahan di luar itu.
 - Histeresis `SENSOR_ON`/`SENSOR_OFF` dengan selisih 10–20% dari `SENSOR_ON`. Nilai contoh di firmware (`SENSOR_ON_EXAMPLE`) bukan nilai final; ambang berasal dari kalibrasi dan disimpan di NVS.
-- ESP32 DevKit: GPIO34 = sensor air (ADC1, input-only, ≤3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = LCD I²C (0x27/0x3F). Mode 4-level: GPIO32/33/34/35 = L1–L4 input digital; GPIO25/26/27 tidak di-drive ESP32 (LED level + buzzer milik rangkaian transistor papan).
+- ESP32 DevKit: GPIO34 = sensor air (ADC1, input-only, ≤3,3 V), GPIO26 = LED merah via 220 Ω, GPIO27 = LED hijau via 220 Ω, GPIO25 = buzzer, GPIO21/22 = LCD I²C (0x27/0x3F). Mode 4-level: pin L1–L4 dari profil di `pin_profile.h` — default GPIO32/33/34/35 (strobo L3/GPIO34), atau `FLOODALERT_PINS_MINIKIT` GPIO25/18/27/32 (strobo L4/GPIO32); GPIO25/26/27 tidak di-drive ESP32 (LED level + buzzer milik rangkaian transistor papan).
+- Papan MiniKit MH-ET LIVE V2.0: micro-USB; pin `VCC` = 5 V; `SVP`/`SVN` = GPIO36/39 input-only; JTAG GPIO12–15; pin flash `SD0`–`SD3`/`CLK`/`CMD` dilarang untuk sinyal; hindari strapping GPIO0/2/5/12/15.
 - LED merah dan buzzer aktif hanya saat air melewati ambang; LED hijau saat normal. LCD menampilkan `STATUS: AMAN` / `AIR TINGGI!`.
 - LCD wajib. Verifikasi jenisnya dari foto bagian belakang LCD sebelum merangkai; LCD paralel 16 pin adalah gate stop — hentikan dan minta desain ulang, jangan membuat varian firmware kedua.
 - Tampilan LCD memakai state machine murni `FaLcdState` di `logic.h` (`faLcdChooseState`), bukan urutan `delay()`. Urutan startup: power on → logo ASCII → initialization (bilah progres 4 tonggak nyata) → hardware check → system ready; bila sensor gagal validasi, layar fault menggantikan ready. Prioritas tetap: alarm air > sensor rusak > monitor > info > splash/boot. Jangan menambah level peringatan di luar ADR-0002 atau membuat LCD memengaruhi keputusan alarm. Durasi dapat dipersingkat dengan `-DFLOODALERT_BOOT_FAST` atau dilewati dengan `-DFLOODALERT_BOOT_SKIP`. Rincian di `docs/lcd-ascii-ui.md`; setiap baris wajib tepat 20 karakter ASCII.
@@ -57,7 +58,7 @@ node --test tests/repo/*.test.js
 - `FLOODALERT_ENABLE_MQTT` + `FLOODALERT_BROKER`: MQTT + discovery Home Assistant (7 entitas). Tanpa define, kode MQTT tidak dikompilasi.
 - `FLOODALERT_OTA_PASS` minimal 12 karakter, memuat >=3 dari 4 kelas (huruf kecil, huruf besar, angka, simbol), tidak satu karakter berulang, listen di `floodalert.local:8266`; tidak boleh sama dengan `FLOODALERT_TOKEN`.
 - `FLOODALERT_SENSOR_INVERT` membalik logika sensor.
-- `FLOODALERT_MODE_4LEVEL`: mode 4-level digital GPIO32–35 (`logic4.h`, ADR-0002), diteruskan per-build (bukan env kelima); default mati. ESP32 hanya membaca level; LED level dan buzzer milik hardware papan. Polaritas/titik sadap masih `// VERIFIKASI:` sampai pengukuran `docs/calibration.md` §7.
+- `FLOODALERT_MODE_4LEVEL`: mode 4-level digital (`logic4.h`, ADR-0002), diteruskan per-build (bukan env kelima); default mati. `FLOODALERT_PINS_MINIKIT` memilih profil pin MiniKit dan hanya valid bersama flag ini. ESP32 hanya membaca level; LED level dan buzzer milik hardware papan. Polaritas/titik sadap masih `// VERIFIKASI:` sampai pengukuran `docs/calibration.md` §7.
 - Env `esp32dev-ota` dan `esp32dev-mqtt-ota` hanya untuk CI dan memakai sandi contoh publik — jangan pernah di-flash ke perangkat nyata.
 - Perangkat untuk trusted LAN: token bukan pengganti TLS.
 

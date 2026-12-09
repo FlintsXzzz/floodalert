@@ -43,7 +43,7 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 - Gate sumber daya: satu sumber 5 V teratur; USB/5 V/3V3 bersifat eksklusif.
 - Gate polaritas buzzer: aktif HIGH vs aktif LOW diverifikasi dari modul nyata.
 - Gate kalibrasi ambang: nilai `SENSOR_ON`/`SENSOR_OFF` dari pengukuran nyata, dengan histeresi 10–20%.
-- Gate wiring mode 4-level: kontinuitas L1–L4/COM ke GPIO32/33/34/35, tegangan titik sadap ≤3,3 V di GPIO (atau pembagi tegangan), polaritas per input — prosedur `docs/calibration.md` §7.
+- Gate wiring mode 4-level: kontinuitas L1–L4/COM ke pin profil (`pin_profile.h`: default GPIO32/33/34/35, MiniKit GPIO25/18/27/32), tegangan titik sadap ≤3,3 V di GPIO (atau pembagi tegangan), polaritas per input — prosedur `docs/calibration.md` §7.
 - Kondisi lulus: semua gate lolos.
 - Artefak bukti: catatan pengukuran dan hasil percobaan nyata.
 
@@ -87,7 +87,7 @@ Dokumen ini menentukan standar verifikasi, kondisi kelulusan, dan artefak bukti 
 ### Pembaruan 2026-12-05 (mode 4-level, ADR-0002)
 
 - Mode default tetap satu tingkat (20 kunci). Mode 4-level hanya via flag build `FLOODALERT_MODE_4LEVEL` (per-build, bukan env kelima): `PLATFORMIO_BUILD_FLAGS=-DFLOODALERT_MODE_4LEVEL pio run -d firmware/FLOODALERT -e esp32dev` dan padanan arduino-cli `--build-property "compiler.cpp.extra_flags=-DFLOODALERT_MODE_4LEVEL"`. Kedua mode wajib lulus build.
-- Pada mode 4-level ESP32 hanya membaca GPIO32–35; LED level dan buzzer milik hardware papan indikator dan tidak di-drive firmware. Deteksi celah (kering di bawah basah) ditandai sebagai fault, bukan dibulatkan diam-diam; sesuai prioritas AGENTS, layar alarm air tetap menang atas layar fault sehingga teks fault tampil di baris keempat layar alarm.
+- Pada mode 4-level ESP32 hanya membaca pin level profil (`pin_profile.h`: default GPIO32–35, MiniKit GPIO25/18/27/32); LED level dan buzzer milik hardware papan indikator dan tidak di-drive firmware. Deteksi celah (kering di bawah basah) ditandai sebagai fault, bukan dibulatkan diam-diam; sesuai prioritas AGENTS, layar alarm air tetap menang atas layar fault sehingga teks fault tampil di baris keempat layar alarm.
 - Hardware gate mode 4-level PENDING sampai pengukuran `docs/calibration.md` §7 dicatat (kontinuitas, tegangan kolektor kering/basah ≤3,3 V di GPIO atau pembagi tegangan, polaritas per input, SDA/SCL ≤3,6 V). Kompilasi lolos bukan bukti gate ini.
 
 ### Pembaruan 2026-12-07 (enrolmen body-only dan lane CI 4-level)

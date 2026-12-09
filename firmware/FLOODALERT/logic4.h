@@ -365,14 +365,15 @@ struct FaLevelReading {
 static const unsigned int FA_LEVEL_UP_NEED = 1u;
 static const unsigned int FA_LEVEL_DOWN_NEED = 2u;
 
-// strobeIndex = indeks kanal berjendela pulsa (-1 bila tidak ada). Kanallain
+// cfg = konfigurasi input per jalur (boleh null = tanpa invert).
+// strobeIndex = indeks kanal berjendela pulsa (-1 bila tidak ada). Kanal lain
 // memakai debounce `debounceNeed` sampel.
-static inline void faLevelRuntimeInit(FaLevelRuntime *rt, bool invertAll,
+static inline void faLevelRuntimeInit(FaLevelRuntime *rt, const FaInputConfig *cfg,
                                       int strobeIndex, unsigned long pulseWindowMs,
                                       unsigned int debounceNeed) {
   if (rt == nullptr) return;
   for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
-    rt->cfg[i].invert = invertAll;
+    rt->cfg[i].invert = (cfg != nullptr) && cfg[i].invert;
     if (i == strobeIndex) {
       faLevelFilterInitPulse(&rt->filter[i], pulseWindowMs);
     } else {
@@ -394,7 +395,11 @@ static inline FaLevelReading faLevelRuntimeUpdate(FaLevelRuntime *rt,
                                                   unsigned long nowMs, bool testMode,
                                                   unsigned long faultHoldMs) {
   FaLevelReading out = {};
-  if (rt == nullptr || !rt->initialized || rawHigh == nullptr) return out;
+  if (rt == nullptr || !rt->initialized || rawHigh == nullptr) {
+    // Belum siap: jangan pernah tampil sebagai keadaan AMAN.
+    out.fault = true;
+    return out;
+  }
   for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
     const bool act = faInputActive(rawHigh[i], &rt->cfg[i]);
     out.active[i] = faLevelFilterUpdate(&rt->filter[i], act, nowMs);

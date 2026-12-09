@@ -1,35 +1,35 @@
-// level_sampling.h - glue perangkat keras mode 4-level: peta pin dan pembacaan
-// empat input digital. Logika murni tetap di logic4.h.
+// level_sampling.h - glue perangkat keras mode 4-level: peta pin (dari
+// pin_profile.h) dan pembacaan empat input digital. Logika murni tetap di
+// logic4.h.
 //
 // Berkas ini di-include FLOODALERT.ino SETELAH global bersama (levelActive,
-// levelStatus, levelWater, sensorFault, wet, alarmOn, redOn, greenOn, mode)
-// dan LEVEL_DEBOUNCE_NEED terdeklarasi, karena sampleLevels() mengisi global
-// tersebut. Tanpa FLOODALERT_MODE_4LEVEL berkas ini tidak menghasilkan kode.
+// levelStatus, levelWater, sensorFault, wet, alarmOn, redOn, greenOn, mode),
+// LEVEL_SAMPLE_MS, dan LEVEL_DEBOUNCE_NEED terdeklarasi, karena sampleLevels()
+// mengisi global tersebut. Tanpa FLOODALERT_MODE_4LEVEL berkas ini tidak
+// menghasilkan kode.
 //
 // VERIFIKASI: polaritas, titik sadap, dan urutan wiring belum terukur. Status
-// dan prosedur ukurnya ada di docs/calibration.md §7. Peta LEVEL_PINS di sini
-// wajib sama dengan CHANNEL_GPIO di dashboard/src/domain/levels.ts; tes
-// kontrak tests/repo menjaga kesamaan itu.
+// dan prosedur ukurnya ada di docs/calibration.md §7. Peta pin per profil ada
+// di pin_profile.h dan wajib sama dengan peta dashboard; tes kontrak
+// tests/repo menjaga kesamaan itu.
 #pragma once
 
 #if defined(FLOODALERT_MODE_4LEVEL)
 
 #include "logic4.h"
+#include "pin_profile.h"
 
-// Peta pin level L1..L4. PIN_LEVEL_STROBE adalah GPIO kanal strobo yang
-// diduga berkedip sendiri (VERIFIKASI §7.4); kanal itu memakai jendela
-// pulsa, bukan debounce biasa.
-// VERIFIKASI: urutan/warna kabel belum terukur (§7.1). Catatan warna lama
-// (merah=GPIO33, kuning=GPIO35) bertentangan dengan tabel §7.1; jangan
-// pilih salah satu sampai diukur.
-static const int PIN_LEVEL1 = 32;  // L1
-static const int PIN_LEVEL2 = 33;  // L2
-static const int PIN_LEVEL3 = 34;  // L3 (ADC GPIO34 nonaktif di mode ini)
-static const int PIN_LEVEL4 = 35;  // L4
-static const int PIN_LEVEL_STROBE = PIN_LEVEL3;
-static const int LEVEL_PINS[FA_LEVEL_COUNT] = {PIN_LEVEL1, PIN_LEVEL2, PIN_LEVEL3, PIN_LEVEL4};
-// GPIO34 dipakai bersama: ADC satu-level dan L3 digital (mode eksklusif).
-static_assert(PIN_LEVEL3 == PIN_SENSOR, "GPIO34 harus tetap pin L3/ADC");
+// Profil aktif: default (L1..L4 = GPIO32-35, strobo L3) atau MiniKit
+// (-DFLOODALERT_PINS_MINIKIT: L1..L4 = GPIO25/18/27/32, strobo L4). Seluruh
+// angka pin dan komentar VERIFIKASI tinggal di pin_profile.h.
+static const FaPinProfile LEVEL_PROFILE = FA_ACTIVE_PIN_PROFILE;
+static const int *const LEVEL_PINS = faLevelPins(LEVEL_PROFILE);
+static const int LEVEL_STROBE_INDEX = faLevelStrobeIndex(LEVEL_PROFILE);
+
+// GPIO34 dipakai bersama ADC satu-level dan L3 digital pada profil default.
+#if !defined(FLOODALERT_PINS_MINIKIT)
+static_assert(PIN_SENSOR == 34, "profil default memakai GPIO34 untuk L3/ADC");
+#endif
 
 static FaLevelRuntime levelRuntime;
 static bool levelReady = false;
@@ -41,15 +41,16 @@ static const unsigned long LEVEL_FAULT_HOLD_MS =
 
 // Empat input digital dibaca, difilter per kanal, lalu histeresis level
 // menahan flap. LED level digerakkan transistor papan (ESP32 tidak drive):
-// GPIO26/27 tidak disentuh di mode ini. Latch delay-off ADC tidak dipakai.
+// GPIO25/26/27 tidak disentuh sebagai output di mode ini. Latch delay-off ADC
+// tidak dipakai.
 static void sampleLevels() {
   if (!levelReady) {
-    int strobeIndex = -1;
+    FaInputConfig cfg[FA_LEVEL_COUNT];
     for (int i = 0; i < FA_LEVEL_COUNT; ++i) {
-      if (LEVEL_PINS[i] == PIN_LEVEL_STROBE) strobeIndex = i;
+      cfg[i].invert = faLevelInvert(LEVEL_PROFILE, i);
     }
-    faLevelRuntimeInit(&levelRuntime, true, strobeIndex, FA_PULSE_WINDOW_MS,
-                       LEVEL_DEBOUNCE_NEED);
+    faLevelRuntimeInit(&levelRuntime, cfg, LEVEL_STROBE_INDEX,
+                       FA_PULSE_WINDOW_MS, LEVEL_DEBOUNCE_NEED);
     levelReady = true;
   }
 

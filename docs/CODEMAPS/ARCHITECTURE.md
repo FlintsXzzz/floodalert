@@ -21,7 +21,7 @@ buzzer, dan LCD 2004 (20×4) I²C. Repositori sudah pada keselarasan penuh
     GPIO34 konduktivitas │   ├─ logic.h      (murni)  │
     (ADC1, input-only)   │   ├─ logic4.h     (murni,  │
   Mode 4-level (ADR-0002)│   │    hanya -DFLOODALERT_ │
-    GPIO32–35 = L1–L4    │   │    MODE_4LEVEL)        │
+    pin profil = L1–L4   │   │    MODE_4LEVEL)        │
     input digital        │   ├─ level_sampling.h      │
                          │   │    (glue 4-level)      │
                          │   ├─ mqtt.h (guard MQTT)   │
@@ -78,7 +78,7 @@ ASCII per baris).
 
 ### 2. Mode 4-level opsional (`-DFLOODALERT_MODE_4LEVEL`, ADR-0002)
 
-Empat elektroda digital GPIO32/33/34/35 dibaca `sampleLevels()` di
+Empat elektroda digital (pin profil `pin_profile.h`) dibaca `sampleLevels()` di
 `level_sampling.h` (glue), difilter per kanal oleh `logic4.h` (murni:
 debounce 3 sampel; kanal strobo GPIO34 memakai jendela pulsa), lalu
 `faLevelHystUpdate` menahan flap. Hasilnya dijembatani ke variabel yang sama

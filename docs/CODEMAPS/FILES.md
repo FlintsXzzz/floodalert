@@ -109,7 +109,7 @@ Basis: berkas terlacak git (`git ls-files`). Artefak yang di-gitignore (`.pio/`,
 | `IMPORT-NOTES.md` | Catatan impor dashboard |
 | `src/main.tsx`, `src/App.tsx`, `src/index.css` | Titik masuk, shell aplikasi, gaya global |
 | `src/domain/types.ts` | Model bersama (`Level`, `LevelSnapshot`, `SensorChannel`, …) |
-| `src/domain/levels.ts` | Aturan level + peta `CHANNEL_GPIO` (32/33/34/35) |
+| `src/domain/levels.ts` | Aturan level + peta `CHANNEL_GPIO_DEFAULT`/`CHANNEL_GPIO_MINIKIT` (32/33/34/35 atau 25/18/27/32) |
 | `src/data/source.ts` | Antarmuka `FloodSource` + `LINK` |
 | `src/data/mock/simulator.ts` | Sumber demo: skenario + `DemoSource` |
 | `src/data/mock/seed.ts` | Histori demo 24 jam |

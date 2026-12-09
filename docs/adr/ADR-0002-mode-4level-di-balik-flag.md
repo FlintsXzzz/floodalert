@@ -17,7 +17,8 @@ LED (+ buzzer) menyala tanpa ESP32. Peran ESP32 pada mode 4-level adalah
    `FLOODALERT_MODE_4LEVEL` (diteruskan per-build, bukan env PlatformIO baru).
 2. **ESP32 tidak mengendalikan LED level maupun buzzer pada mode 4-level.**
    Keempat LED dan buzzer digerakkan rangkaian transistor di papan indikator.
-   Firmware hanya membaca GPIO32/33/34/35 (L1–L4) sebagai input digital.
+   Firmware hanya membaca pin level sesuai profil di `pin_profile.h` (default
+   GPIO32/33/34/35; MiniKit GPIO25/18/27/32) sebagai input digital.
 3. **Kontrak status mode 4-level** menambah kunci dashboard
    (`water_level`, `sensors.level_1..4`, `device_id`, `online`, `status`,
    `timestamp`, `wifi`, `firmware`, `ip`) pada builder yang sama. Kunci lama

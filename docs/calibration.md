@@ -90,15 +90,25 @@ sadap baca yang aman. Semua langkah di bawah wajib dicatat di tabel; selama
 kolom hasil masih kosong, statusnya PENDING dan konfigurasi firmware memakai
 komentar `// VERIFIKASI:`.
 
+Papan aktif: **ESP32 MiniKit MH-ET LIVE V2.0** (micro-USB). Pin berlabel
+`VCC` = 5 V; `SVP`/`SVN` = GPIO36/39 (input-only); JTAG GPIO12-15;
+`SD0`-`SD3`/`CLK`/`CMD` adalah pin flash (dilarang untuk sinyal); hindari pin
+strapping GPIO0/2/5/12/15.
+
+Profil pin firmware ada di `pin_profile.h`: default L1-L4 = GPIO32/33/34/35
+(strobo di L3 = GPIO34), atau `-DFLOODALERT_PINS_MINIKIT` L1-L4 =
+GPIO25/18/27/32 (strobo di L4 = GPIO32). Tabel di bawah menulis kedua profil;
+selama wiring belum diukur, jangan menganggap salah satunya benar.
+
 ### 7.1 Kontinuitas kabel sensor ke pin ESP32
 
-| Jalur | Kabel | Pin ESP32 | Hasil |
-| ----- | ----- | --------- | ----- |
-| L1 (hijau, jalur terpanjang) | continuity kabel ke header | GPIO32 | \[Isi\] |
-| L2 (kuning) | continuity kabel ke header | GPIO33 | \[Isi\] |
-| L3 (oranye) | continuity kabel ke header | GPIO34 | \[Isi\] |
-| L4 (merah, jalur terpendek) | continuity kabel ke header | GPIO35 | \[Isi\] |
-| COM (cokelat, sepanjang papan) | catat tersambung ke mana | — | \[Isi\] |
+| Jalur | Kabel | Pin profil default | Pin profil MiniKit | Hasil |
+| ----- | ----- | ------------------ | ------------------ | ----- |
+| L1 (hijau, jalur terpanjang) | continuity kabel ke header | GPIO32 | GPIO25 | \[Isi\] |
+| L2 (kuning) | continuity kabel ke header | GPIO33 | GPIO18 | \[Isi\] |
+| L3 (oranye) | continuity kabel ke header | GPIO34 | GPIO27 | \[Isi\] |
+| L4 (merah, jalur terpendek) | continuity kabel ke header | GPIO35 | GPIO32 | \[Isi\] |
+| COM (cokelat, sepanjang papan) | catat tersambung ke mana | — | — | \[Isi\] |
 
 VERIFIKASI: warna pada tabel ini belum terkonfirmasi dan bertentangan dengan
 komentar di firmware (merah=GPIO33, kuning=GPIO35); jangan pilih salah satu
@@ -107,7 +117,7 @@ sampai diukur pada §7.
 Ukur dengan daya mati. Pastikan tidak ada hubungan pendek antarjalur dan
 tidak ada jalur yang tertukar sebelum catu dinyalakan.
 
-### 7.2 Skema sadapan rangkaian transistor ke GPIO32–35
+### 7.2 Skema sadapan rangkaian transistor ke pin level
 
 Jangan menyadap langsung dari elektroda/basis: sambungan basis–emitor
 menjepit tegangan di sekitar 0,7 V, terlalu rendah untuk dibaca sebagai HIGH.
@@ -126,40 +136,36 @@ Untuk tiap kanal L1–L4, ukur terhadap GND:
    bukan dari asumsi label papan.
 4. Tegangan SDA/SCL saat bus aktif; keduanya wajib ≤3,6 V (lihat §6).
 
-**Gate:** tegangan di GPIO32–35 wajib ≤3,3 V pada kedua kondisi. Bila
+**Gate:** tegangan di semua pin level wajib ≤3,3 V pada kedua kondisi. Bila
 tegangan kolektor melebihi 3,3 V, setiap jalur wajib lewat pembagi tegangan
 (misalnya 10 kΩ/20 kΩ) sebelum masuk GPIO; jangan mengandalkan clamp pin.
-GPIO34/GPIO35 adalah input-only tanpa pull internal — catat apakah sudah ada
-resistor pull eksternal pada rangkaian nyata. Hasil ukur polaritas per kanal
-menentukan nilai `invert` di `FaInputConfig` firmware; perbarui komentar
-`// VERIFIKASI:` menjadi hasil pengukuran setelah dicatat.
+Pada profil default, GPIO34/GPIO35 input-only tanpa pull internal; pada profil
+MiniKit tidak ada pin level yang input-only, tetapi pull tetap belum tentu ada
+di rangkaian nyata. Catat resistor pull eksternal yang terpasang. Hasil ukur
+polaritas per kanal menentukan nilai `invert` per jalur di `pin_profile.h`;
+perbarui komentar `// VERIFIKASI:` menjadi hasil pengukuran setelah dicatat.
 
 ### 7.4 Pulsa strobo, urutan level, dan sakelar catu papan
 
-1. **LED strobo (VERIFIKASI):** kanal GPIO34 diduga LED strobo biru-merah
-   yang berkedip sendiri, sehingga sinyalnya berpulsa — premis ini belum
-   terukur, jangan anggap fakta. Pada firmware, kanal GPIO34 dibaca lewat
-   jendela pulsa
+1. **LED strobo (VERIFIKASI):** kanal strobo (profil default: GPIO34 = L3;
+   profil MiniKit: GPIO32 = L4) diduga LED strobo biru-merah yang berkedip
+   sendiri, sehingga sinyalnya berpulsa — premis ini belum terukur, jangan
+   anggap fakta. Pada firmware, kanal strobo dibaca lewat jendela pulsa
    (`FA_PULSE_WINDOW_MS` = 1000 ms): kanal dianggap aktif bila ada sampel
    aktif dalam 1 detik terakhir. Ukur lebar pulsa dan periodenya dengan
    multimeter/assistant mode di titik sadap, catat di tabel, dan sesuaikan
    jendela hanya berdasarkan angka ukur tersebut.
 2. **Urutan level:** celup satu elektroda pada satu waktu (L1, lalu L2, dst.)
    dan catat LED mana yang menyala lebih dulu serta GPIO mana yang berubah.
-   Pemetaan GPIO→L1..L4 di firmware terpusat pada `LEVEL_PINS`
-   (`PIN_LEVEL1`..`PIN_LEVEL4`) di `level_sampling.h`; pin tiap kanal
-   `levelChannels[i]` membaca pin langsung dari `LEVEL_PINS[i]`, jadi tidak
-   ada salinan pin kedua yang perlu disamakan. Bila urutan hasil ukur berbeda
-   dari 32/33/34/35, ubah `PIN_LEVEL1`..`PIN_LEVEL4`/`LEVEL_PINS` itu dan
-   samakan `CHANNEL_GPIO` di dashboard — jangan mengubah keduanya secara
-   terpisah. Titik sink remap ada tiga:
-   (1) `PIN_LEVEL1`..`PIN_LEVEL4` + urutan `LEVEL_PINS` di firmware,
-   (2) `CHANNEL_GPIO` di dashboard, dan
-   (3) `PIN_LEVEL_STROBE`: filter pulsa dipilih dengan membandingkan pin
-   kanal terhadap konstanta ini saat init, jadi pin strobo harus tetap sama
-   dengan pin strobo di `LEVEL_PINS`. Tes kontrak `tests/repo/firmware.test.js`
-   mengunci nilai absolut 32/33/34/35, urutan `LEVEL_PINS`, penurunan pin
-   kanal, dan strobo==GPIO34.
+   Pemetaan GPIO→L1..L4 di firmware terpusat pada tabel profil di
+   `pin_profile.h`; `level_sampling.h` hanya membaca tabel itu lewat
+   `faLevelPins()`/`faLevelStrobeIndex()`. Bila urutan hasil ukur berbeda,
+   ubah tabel profil dan samakan `CHANNEL_GPIO_DEFAULT`/`CHANNEL_GPIO_MINIKIT`
+   di dashboard — jangan mengubah keduanya secara terpisah. Titik sink remap:
+   (1) tabel `faLevelPins()` + indeks strobo di `pin_profile.h`,
+   (2) peta dashboard di `dashboard/src/domain/levels.ts`.
+   Tes kontrak `tests/repo/firmware.test.js` mengunci kedua profil, urutan
+   pin, indeks strobo, dan kesamaan peta dashboard.
 3. **Sakelar catu papan OFF:** matikan sakelar yang memutus catu perfboard
    (LED + buzzer) dan amati keempat sadapan. Bila titik sadap mengambang
    terbaca aktif semua, firmware saat ini tidak menandainya sebagai fault —
@@ -199,10 +205,10 @@ B. Keadaan listrik per kanal (dari §7.2–7.3)
 
 | Kanal | Polaritas terukur | Pull existing (nilai + net, atau tidak ada) | Kering: kolektor / GPIO (V) | Basah: kolektor / GPIO (V) |
 | --- | --- | --- | --- | --- |
-| L1 (GPIO32) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
-| L2 (GPIO33) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
-| L3 (GPIO34) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
-| L4 (GPIO35) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
+| L1 (default GPIO32 / MiniKit GPIO25) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
+| L2 (default GPIO33 / MiniKit GPIO18) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
+| L3 (default GPIO34 / MiniKit GPIO27) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
+| L4 (default GPIO35 / MiniKit GPIO32) | `[Isi]` | `[Isi]` | `[Isi]` | `[Isi]` |
 
 - Tegangan catu transistor terukur: `[Isi]`
 - Semua tegangan GPIO ≤3,3 V pada kering dan basah (lulus/gagal): `[Isi]`

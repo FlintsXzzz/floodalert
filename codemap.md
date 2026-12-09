@@ -6,7 +6,7 @@ Banten Boarding School, 2026/2027) + alat peraga peringatan ketinggian air:
 sensor konduktivitas di GPIO34, ESP32 DevKit, LCD 2004 (20x4) I2C, LED
 merah/hijau, buzzer. Mode default satu tingkat peringatan saja: normal atau bahaya; tidak ada
 level WARNING/DANGER tambahan. Mode 4-level opsional (`FLOODALERT_MODE_4LEVEL`, ADR-0002)
-menambah label level dari empat elektroda digital GPIO32–35. Semua tegangan/arus/daya/ambang berasal dari
+menambah label level dari empat elektroda digital (profil pin di `pin_profile.h`: default GPIO32–35, MiniKit GPIO25/18/27/32). Semua tegangan/arus/daya/ambang berasal dari
 pengukuran nyata (`docs/calibration.md`).
 
 Repo **sudah pada keselarasan penuh 0.2.0** — proposal, firmware, tes, CI,

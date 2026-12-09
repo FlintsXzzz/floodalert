@@ -25,29 +25,27 @@ test('peta pin ESP32 sesuai kontrak', () => {
 
 test('peta GPIO level firmware dan dashboard sama', () => {
   const sampling = read('firmware/FLOODALERT/level_sampling.h');
-  const firmwarePins = [1, 2, 3, 4].map((n) => {
-    const m = sampling.match(new RegExp(`PIN_LEVEL${n} = (\\d+);`));
-    assert.ok(m, `PIN_LEVEL${n} tidak ditemukan di level_sampling.h`);
-    return Number(m[1]);
-  });
-  const strobeAlias = sampling.match(/PIN_LEVEL_STROBE = PIN_LEVEL(\d);/);
-  assert.ok(strobeAlias, 'PIN_LEVEL_STROBE harus alias ke pin level strobo');
-  const strobePin = firmwarePins[Number(strobeAlias[1]) - 1];
-  assert.ok(firmwarePins.includes(strobePin), 'pin strobo harus salah satu pin level');
-  assert.deepEqual(firmwarePins, [32, 33, 34, 35]);
-  assert.equal(strobePin, 34, 'pin strobo harus GPIO34 (calibration §7)');
-  assert.match(sampling, /VERIFIKASI:/,
-    'marker VERIFIKASI level_sampling.h hilang — polaritas/titik sadap belum terukur (calibration §7)');
+  const profile = read('firmware/FLOODALERT/pin_profile.h');
+  const defaultPins = [32, 33, 34, 35];
+  const minikitPins = [25, 18, 27, 32];
+  // Satu sumber angka pin: pin_profile.h, bukan hardcode di level_sampling.h.
+  assert.match(profile, /kDefault\[FA_LEVEL_COUNT\] = \{32, 33, 34, 35\};/);
+  assert.match(profile, /kMinikit\[FA_LEVEL_COUNT\] = \{25, 18, 27, 32\};/);
+  assert.match(profile, /FA_PINS_MINIKIT \? 3 : 2/, 'strobo: L4 MiniKit, L3 default');
+  assert.match(profile, /VERIFIKASI:/,
+    'marker VERIFIKASI pin_profile.h hilang — polaritas/titik sadap belum terukur (calibration §7)');
+  assert.match(sampling, /static const int \*const LEVEL_PINS = faLevelPins\(LEVEL_PROFILE\);/);
+  assert.match(sampling, /static const int LEVEL_STROBE_INDEX = faLevelStrobeIndex\(LEVEL_PROFILE\);/);
+  assert.doesNotMatch(sampling, /PIN_LEVEL[1-4]/,
+    'angka pin tidak boleh di-hardcode di level_sampling.h');
   assert.match(read('dashboard/src/domain/levels.ts'), /VERIFIKASI:/,
     'marker VERIFIKASI levels.ts hilang — urutan wiring belum terukur (calibration §7)');
-  assert.equal(new Set(firmwarePins).size, 4, 'pin level harus unik');
-  assert.match(sampling, /LEVEL_PINS\[FA_LEVEL_COUNT\] = \{PIN_LEVEL1, PIN_LEVEL2, PIN_LEVEL3, PIN_LEVEL4\};/);
-  assert.doesNotMatch(sampling, /int pin;/, 'LevelChannel tidak boleh menyimpan salinan pin');
   // Glue hanya membaca pin lalu meneruskan hasil bridge murni; seluruh
   // keputusan (polaritas, filter, histeresis, fault, alarm) ada di logic4.h.
   const logic4 = read('firmware/FLOODALERT/logic4.h');
   assert.match(sampling, /rawHigh\[i\] = digitalRead\(LEVEL_PINS\[i\]\) == HIGH;/);
-  assert.match(sampling, /faLevelRuntimeInit\(&levelRuntime, true, strobeIndex, FA_PULSE_WINDOW_MS,\s*LEVEL_DEBOUNCE_NEED\);/);
+  assert.match(sampling, /cfg\[i\]\.invert = faLevelInvert\(LEVEL_PROFILE, i\);/);
+  assert.match(sampling, /faLevelRuntimeInit\(&levelRuntime, cfg, LEVEL_STROBE_INDEX,\s*FA_PULSE_WINDOW_MS, LEVEL_DEBOUNCE_NEED\);/);
   assert.match(sampling, /faLevelRuntimeUpdate\(\s*&levelRuntime, rawHigh, millis\(\), mode == FA_MODE_TEST, LEVEL_FAULT_HOLD_MS\)/);
   assert.match(sampling, /LEVEL_FAULT_HOLD_MS =\s*FA_PULSE_WINDOW_MS \+ LEVEL_DEBOUNCE_NEED \* LEVEL_SAMPLE_MS;/);
   assert.match(sampling, /levelActive\[i\] = r\.active\[i\];/);
@@ -89,12 +87,16 @@ test('peta GPIO level firmware dan dashboard sama', () => {
   }
 
   const levels = read('dashboard/src/domain/levels.ts');
-  const body = levels.match(/const CHANNEL_GPIO[^=]*= \{([^}]+)\}/);
-  assert.ok(body, 'CHANNEL_GPIO tidak ditemukan di levels.ts');
-  const dashboardPairs = [...body[1].matchAll(/(\d+)\s*:\s*(\d+)/g)]
-    .map((m) => [Number(m[1]), Number(m[2])]);
-  assert.deepEqual(dashboardPairs, firmwarePins.map((pin, idx) => [idx + 1, pin]),
-    'CHANNEL_GPIO dashboard harus sama dengan LEVEL_PINS firmware per kanal');
+  const dashboardPairs = (label) => {
+    const body = levels.match(new RegExp(`CHANNEL_GPIO_${label}[^=]*= \\{([^}]+)\\}`));
+    assert.ok(body, `CHANNEL_GPIO_${label} tidak ditemukan di levels.ts`);
+    return [...body[1].matchAll(/(\d+)\s*:\s*(\d+)/g)]
+      .map((m) => [Number(m[1]), Number(m[2])]);
+  };
+  assert.deepEqual(dashboardPairs('DEFAULT'), defaultPins.map((pin, idx) => [idx + 1, pin]),
+    'CHANNEL_GPIO_DEFAULT harus sama dengan profil default firmware');
+  assert.deepEqual(dashboardPairs('MINIKIT'), minikitPins.map((pin, idx) => [idx + 1, pin]),
+    'CHANNEL_GPIO_MINIKIT harus sama dengan profil MiniKit firmware');
 });
 
 test('kunci status lama (p_mw, e_wh) dan NVS e_wh dihapus', () => {

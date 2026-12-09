@@ -96,8 +96,8 @@ bersama firmware. Keduanya hanya menghasilkan kode di balik
 
 **Key Files**:
 - `logic4.h` — filter kanal, polaritas, fault, label/bar level, histeresis level
-- `level_sampling.h` — peta `LEVEL_PINS` (GPIO32/33/34/35), `PIN_LEVEL_STROBE`,
-  `LevelChannel`, `sampleLevels()`
+- `level_sampling.h` — glue profil pin (`pin_profile.h`), `sampleLevels()`,
+  dan jembatan ke global status/LCD/MQTT
 
 **Dependencies**:
 - `logic4.h` ← `level_sampling.h` ← `FLOODALERT.ino` (setelah global bersama)

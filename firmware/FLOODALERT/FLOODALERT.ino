@@ -1066,7 +1066,8 @@ static void refreshLcd() {
 #if defined(FLOODALERT_MODE_4LEVEL)
       snprintf(src[0], sizeof(src[0]), "    SENSOR INIT");
       snprintf(src[1], sizeof(src[1]), "PEMBACAAN DIGITAL");
-      snprintf(src[2], sizeof(src[2]), "GPIO32-35 INPUT");
+      snprintf(src[2], sizeof(src[2]), "L:%d %d %d %d", LEVEL_PINS[0],
+               LEVEL_PINS[1], LEVEL_PINS[2], LEVEL_PINS[3]);
       snprintf(src[3], sizeof(src[3]), "     WAITING...");
 #else
       snprintf(src[0], sizeof(src[0]), "    SENSOR INIT");

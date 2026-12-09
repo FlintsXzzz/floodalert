@@ -18,7 +18,7 @@ Mode 4-level bersifat opsional. Aktifkan mode itu dengan `FLOODALERT_MODE_4LEVEL
 | ---- | ---------- |
 | `proposal_FLOODALERT_Kelompok_2.md` | Proposal lengkap (BAB I–V + lampiran format data) |
 | `firmware/FLOODALERT/` | Sketch ESP32, `logic.h`, empat env PlatformIO, `secrets.example.h` |
-| `tests/native/` | 71 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
+| `tests/native/` | 73 tes Unity untuk fungsi murni `fa*` (`platform = native`) |
 | `tests/repo/` | 112 tes Node untuk kontrak firmware, MQTT, LCD, kebersihan, dan proposal |
 | `hardware/enclosure/` | Kotak parametrik OpenSCAD dan `params.csv`. STL tidak disimpan. `cadquery/` berisi sumber CadQuery Rev B suplemen dalam bentuk teks. |
 | `dashboard/` | Aplikasi web React dan Vite terpisah. Demo menjadi default. Mode live memakai `/api/status` mode 4-level. Lihat `dashboard/IMPORT-NOTES.md`. |
@@ -48,7 +48,8 @@ git ls-files tests/repo | grep '\.test\.js$' | xargs grep -h -c '^test(' | awk '
 
 - Pakai buzzer modul 3 kaki 3,3 V secara langsung. Jika arus buzzer melebihi kemampuan pin ESP32, pasang transistor NPN, resistor basis, dan dioda flyback. Dioda flyback melindungi rangkaian dari beban induktif.
 - Jika probe mengambang, terbuka, atau terhubung, firmware membaca nilai tepi. Fungsi `faSensorValid` lalu mengembalikan false. Firmware menjalankan `sensor_fault`. Keadaan fault tidak menampilkan AMAN. Keadaan fault juga tidak menekan peringatan air. Verifikasi kualitas sinyal dan kalibrasi pada perangkat keras nyata.
-- Pada mode 4-level, GPIO32, GPIO33, GPIO34, dan GPIO35 membaca L1 sampai L4 sebagai input digital. Lihat `docs/calibration.md` §7 untuk verifikasi tegangan dan polaritas. Status polaritas dan titik sadap masih `// VERIFIKASI:` sampai pengukuran selesai. Rangkaian transistor pada papan indikator menggerakkan LED level dan buzzer. ESP32 tidak menggerakkan kedua komponen itu pada mode 4-level.
+- Papan aktif: **ESP32 MiniKit MH-ET LIVE V2.0** (micro-USB, bukan DevKit V1 atau USB-C). Pin berlabel **VCC = 5 V**, bukan 3,3 V. `SVP`/`SVN` = GPIO36/39 (input-only). JTAG = GPIO12/13/14/15. `SD0`-`SD3`, `CLK`, `CMD` adalah pin flash: dilarang untuk sinyal. Hindari pin strapping GPIO0/2/5/12/15.
+- Pada mode 4-level, pin level mengikuti profil build di `pin_profile.h`: default GPIO32-35 (strobo di L3/GPIO34), atau `-DFLOODALERT_PINS_MINIKIT` untuk L1-L4 = GPIO25/18/27/32 (strobo di L4/GPIO32). Lihat `docs/calibration.md` §7 untuk verifikasi tegangan dan polaritas. Status polaritas dan titik sadap masih `// VERIFIKASI:` sampai pengukuran selesai. Rangkaian transistor pada papan indikator menggerakkan LED level dan buzzer. ESP32 tidak menggerakkan kedua komponen itu pada mode 4-level.
 - Verifikasi jenis LCD dari foto bagian belakang LCD sebelum Anda merangkai perangkat. Modul I²C umumnya memakai alamat 0x27 atau 0x3F. Jika LCD ternyata paralel 16 pin, berhenti. Minta desain ulang. Jangan buat varian firmware kedua.
 - Turunkan pull-up SDA dan SCL ke 3,6 V atau kurang. Lakukan itu sebelum Anda menyambung LCD ke ESP32. Tegangan itu adalah batas aman GPIO. Caranya: pakai adapter 3,3 V, lepas pull-up 5 V, atau pakai penggeser level.
 - Pakai satu sumber 5 V yang diatur. Jangan gabungkan keluaran dua konverter. Jangan hubungkan 5 V ke pin 3V3. Putuskan kabel USB pemrograman saat Anda mengukur rangkaian.
@@ -137,7 +138,7 @@ Perangkat berjalan di trusted LAN. Perangkat tidak memakai TLS. Token tidak meng
 - `FLOODALERT_AP_PASS` adalah sandi opsional untuk AP fallback. Fungsi `faValidApPass` menerima 8 sampai 63 karakter ASCII printable. Sandi tidak boleh satu karakter berulang. Bila sandi tidak terisi atau lemah, firmware membuat sandi acak 128-bit (32 hex) per perangkat. Sandi acak itu hanya dicetak ke Serial lokal saat AP mulai untuk provisioning. Firmware menyimpan sandi acak itu di NVS dengan kunci `ap_pass`. Sandi itu tidak berasal dari MAC. Repositori ini tidak membuat sandi itu.
 - `FLOODALERT_AUTH_PUBLIC_READS` dan `FLOODALERT_COOKIE_SECURE` mengatur akses baca publik dan cookie aman. Lihat bagian Dashboard dan API.
 - `FLOODALERT_SENSOR_INVERT` membalik logika sensor bila modul terbaca terbalik.
-- `FLOODALERT_MODE_4LEVEL` mengaktifkan mode 4-level digital pada GPIO32 sampai GPIO35. Mode ini memakai `logic4.h` (ADR-0002). Build memakai flag per build. Contohnya adalah `PLATFORMIO_BUILD_FLAGS=-DFLOODALERT_MODE_4LEVEL pio run -d firmware/FLOODALERT -e esp32dev`. Tanpa flag itu, firmware tetap memakai mode 1-level ADC. ESP32 tidak menggerakkan LED level dan buzzer pada mode ini. Komponen itu milik hardware papan. Polaritas dan titik sadap masih `// VERIFIKASI:` sampai pengukuran di `docs/calibration.md` §7 selesai.
+- `FLOODALERT_MODE_4LEVEL` mengaktifkan mode 4-level digital (profil pin di `pin_profile.h`). Mode ini memakai `logic4.h` (ADR-0002). Build memakai flag per build. Contohnya adalah `PLATFORMIO_BUILD_FLAGS=-DFLOODALERT_MODE_4LEVEL pio run -d firmware/FLOODALERT -e esp32dev`. Untuk papan MiniKit tambahkan `-DFLOODALERT_PINS_MINIKIT` pada flag yang sama (hanya valid bersama mode 4-level). Tanpa flag itu, firmware tetap memakai mode 1-level ADC. ESP32 tidak menggerakkan LED level dan buzzer pada mode ini. Komponen itu milik hardware papan. Polaritas dan titik sadap masih `// VERIFIKASI:` sampai pengukuran di `docs/calibration.md` §7 selesai.
 
 ## LCD 2004 (20×4) dan antarmuka ASCII
 

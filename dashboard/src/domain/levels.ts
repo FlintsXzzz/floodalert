@@ -27,12 +27,15 @@ export function levelDef(level: Level): LevelDef {
 }
 
 /**
- * GPIO mapping from the hardware brief. Electrode 1 is the longest trace.
- * VERIFIKASI: wiring order unconfirmed. See docs/calibration.md §7. This map
- * must match LEVEL_PINS in firmware/FLOODALERT/level_sampling.h. A repo
- * contract test in tests/repo/firmware.test.js enforces the match.
+ * GPIO mapping per firmware pin profile (firmware/FLOODALERT/pin_profile.h).
+ * Electrode 1 is the lowest trace. VERIFIKASI: wiring order unconfirmed. See
+ * docs/calibration.md §7. A repo contract test in tests/repo/firmware.test.js
+ * enforces that both maps match the firmware profiles.
  */
-const CHANNEL_GPIO: Record<ChannelId, 32 | 33 | 34 | 35> = { 1: 32, 2: 33, 3: 34, 4: 35 };
+export const CHANNEL_GPIO_DEFAULT: Record<ChannelId, number> = { 1: 32, 2: 33, 3: 34, 4: 35 };
+export const CHANNEL_GPIO_MINIKIT: Record<ChannelId, number> = { 1: 25, 2: 18, 3: 27, 4: 32 };
+/** Peta yang dipakai dashboard; ganti ke varian MiniKit bila firmware memakainya. */
+export const CHANNEL_GPIO = CHANNEL_GPIO_DEFAULT;
 
 interface LevelReading {
   level: Level;
