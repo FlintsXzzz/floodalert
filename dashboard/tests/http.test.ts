@@ -224,4 +224,19 @@ describe('parseStatus contract', () => {
     expect(parsed.device.wifi).toEqual({ mode: 'sta', ssid: 'LAB-FISIKA', rssi: -63 });
     expect(parsed.warning).toBeUndefined();
   });
+  it('accepts a public payload without network identifiers', () => {
+    // Firmware publishes /api/status without device_id/ssid/rssi/ip to
+    // unauthenticated readers; the dashboard must degrade, not reject.
+    const redacted = {
+      ...canonical,
+      device_id: undefined,
+      ip: undefined,
+      wifi: { mode: 'sta' },
+    };
+    const parsed = parseStatus(redacted, Date.now(), null);
+    expect(parsed.device.deviceId).toBe('FLOODALERT');
+    expect(parsed.device.wifi).toEqual({ mode: 'sta', ssid: null, rssi: null });
+    expect(parsed.device.ip).toBeNull();
+    expect(parsed.snapshot.level).toBe(2);
+  });
 });

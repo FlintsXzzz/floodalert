@@ -30,6 +30,13 @@ Notes:
   still a contract error in the dashboard. With `FLOODALERT_AUTH_PUBLIC_READS`
   enabled, read routes (`/api/status`, `/api/history`, `/api/export`, `/chart`)
   require the dashboard token and send an empty response otherwise.
+- Network-identifying status fields (`device_id`, `wifi.ssid`, `wifi.rssi`,
+  `ip`) are only included when the request carries a valid dashboard
+  cookie/token. Anonymous readers of a publicly readable `/api/status` still
+  get `wifi.mode`, `firmware` and every sensor field, and `parseStatus` treats
+  the missing identifiers as optional (`deviceId` falls back to `FLOODALERT`,
+  `ssid`/`rssi`/`ip` become `null`). After enrolment the dashboard cookie
+  restores the full document.
 
 ## Endpoint map
 

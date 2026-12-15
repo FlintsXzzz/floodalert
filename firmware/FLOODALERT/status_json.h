@@ -141,9 +141,13 @@ static inline bool faStatusJsonEscape(const char *src, char *out, size_t outSize
 // Serialize *in into buf[0..size). True only when the complete payload
 // text plus NUL fits. The four-level segment renders only under
 // FLOODALERT_MODE_4LEVEL; the led_red/led_green aliases render only when
-// mqttExtras is set.
-static inline bool faStatusJsonRender(const FaStatusSnapshot *in, char *buf,
-                                      size_t size, bool mqttExtras) {
+// mqttExtras is set. Network-identifying fields (device_id, wifi.ssid,
+// wifi.rssi, ip) render only when showNetwork is true: an unauthenticated
+// reader of a publicly readable /api/status must not learn them.
+static inline bool faStatusJsonRenderScoped(const FaStatusSnapshot *in,
+                                            char *buf, size_t size,
+                                            bool mqttExtras,
+                                            bool showNetwork) {
   if (!in || !buf || size == 0) return false;
 
   // Alias tail is composed first so the main snprintf receives exactly one
@@ -160,17 +164,42 @@ static inline bool faStatusJsonRender(const FaStatusSnapshot *in, char *buf,
 #if defined(FLOODALERT_MODE_4LEVEL)
   // Bounded local buffers; the two arrays can need up to six bytes per input
   // byte. Any value that does not fit fails the whole render (no truncation).
-  char deviceIdEsc[256];
-  char ssidEsc[sizeof(in->wifi_ssid) * 6];
   char firmwareEsc[256];
-  char ipEsc[sizeof(in->ip) * 6];
-  if (!faStatusJsonEscape(faStatusTextOrEmpty(in->device_id), deviceIdEsc,
-                          sizeof(deviceIdEsc)) ||
-      !faStatusJsonEscape(in->wifi_ssid, ssidEsc, sizeof(ssidEsc)) ||
-      !faStatusJsonEscape(faStatusTextOrEmpty(in->firmware), firmwareEsc,
-                          sizeof(firmwareEsc)) ||
-      !faStatusJsonEscape(in->ip, ipEsc, sizeof(ipEsc))) {
+  if (!faStatusJsonEscape(faStatusTextOrEmpty(in->firmware), firmwareEsc,
+                          sizeof(firmwareEsc))) {
     return false;
+  }
+  // Segmen jaringan dipisah supaya identitas perangkat (device_id, ssid,
+  // rssi, ip) bisa dihilangkan untuk pembaca publik tanpa menduplikasi
+  // seluruh format. Mode wifi tetap tampil: itu keadaan jaringan, bukan
+  // identitas perangkat.
+  char deviceIdSeg[320] = "";
+  char wifiSeg[512];
+  char ipSeg[512] = "";
+  int segN;
+  if (showNetwork) {
+    char deviceIdEsc[256];
+    char ssidEsc[sizeof(in->wifi_ssid) * 6];
+    char ipEsc[sizeof(in->ip) * 6];
+    if (!faStatusJsonEscape(faStatusTextOrEmpty(in->device_id), deviceIdEsc,
+                            sizeof(deviceIdEsc)) ||
+        !faStatusJsonEscape(in->wifi_ssid, ssidEsc, sizeof(ssidEsc)) ||
+        !faStatusJsonEscape(in->ip, ipEsc, sizeof(ipEsc))) {
+      return false;
+    }
+    segN = snprintf(deviceIdSeg, sizeof(deviceIdSeg), ",\"device_id\":\"%s\"",
+                    deviceIdEsc);
+    if (segN < 0 || (size_t)segN >= sizeof(deviceIdSeg)) return false;
+    segN = snprintf(wifiSeg, sizeof(wifiSeg),
+                    ",\"wifi\":{\"mode\":\"%s\",\"ssid\":\"%s\",\"rssi\":%d}",
+                    faStatusWifiModeKey(in->net_state), ssidEsc, in->wifi_rssi);
+    if (segN < 0 || (size_t)segN >= sizeof(wifiSeg)) return false;
+    segN = snprintf(ipSeg, sizeof(ipSeg), ",\"ip\":\"%s\"", ipEsc);
+    if (segN < 0 || (size_t)segN >= sizeof(ipSeg)) return false;
+  } else {
+    segN = snprintf(wifiSeg, sizeof(wifiSeg), ",\"wifi\":{\"mode\":\"%s\"}",
+                    faStatusWifiModeKey(in->net_state));
+    if (segN < 0 || (size_t)segN >= sizeof(wifiSeg)) return false;
   }
   char tsText[24];
   snprintf(tsText, sizeof(tsText), "%lu", (unsigned long)in->uptime_s);
@@ -187,12 +216,13 @@ static inline bool faStatusJsonRender(const FaStatusSnapshot *in, char *buf,
                "\"ota_enabled\":%s,\"mqtt_enabled\":%s,"
                "\"hist_len\":%d"
 #if defined(FLOODALERT_MODE_4LEVEL)
-               ",\"device_id\":\"%s\",\"online\":true,\"water_level\":%d,"
+               "%s,\"online\":true,\"water_level\":%d,"
                "\"sensors\":{\"level_1\":%s,\"level_2\":%s,\"level_3\":%s,"
                "\"level_4\":%s},"
-               "\"status\":\"%s\",\"timestamp\":\"%s\","
-               "\"wifi\":{\"mode\":\"%s\",\"ssid\":\"%s\",\"rssi\":%d},"
-               "\"firmware\":\"%s\",\"ip\":\"%s\""
+               "\"status\":\"%s\",\"timestamp\":\"%s\""
+               "%s"
+               ",\"firmware\":\"%s\""
+               "%s"
 #endif
                "%s}",
                in->sensor_raw, (double)in->sensor_v, faStatusOnOff(in->wet),
@@ -206,16 +236,28 @@ static inline bool faStatusJsonRender(const FaStatusSnapshot *in, char *buf,
                faStatusOnOff(in->ota_enabled),
                faStatusOnOff(in->mqtt_enabled), in->hist_len,
 #if defined(FLOODALERT_MODE_4LEVEL)
-               deviceIdEsc, in->water_level,
+               deviceIdSeg, in->water_level,
                faStatusOnOff(in->level_active[0]),
                faStatusOnOff(in->level_active[1]),
                faStatusOnOff(in->level_active[2]),
                faStatusOnOff(in->level_active[3]),
-               faWaterLevelLabel(in->water_level), tsText,
-               faStatusWifiModeKey(in->net_state), ssidEsc,
-               in->wifi_rssi, firmwareEsc, ipEsc,
+               faWaterLevelLabel(in->water_level), tsText, wifiSeg,
+               firmwareEsc, ipSeg,
 #endif
                aliasTail);
   if (n < 0 || (size_t)n >= size) return false;
   return true;
+}
+
+// Tampilan berhak (dashboard setelah enrolmen, MQTT): semua bidang.
+static inline bool faStatusJsonRender(const FaStatusSnapshot *in, char *buf,
+                                      size_t size, bool mqttExtras) {
+  return faStatusJsonRenderScoped(in, buf, size, mqttExtras, true);
+}
+
+// Tampilan publik/tanpa autentikasi: payload sama tanpa identitas jaringan.
+static inline bool faStatusJsonRenderPublic(const FaStatusSnapshot *in,
+                                            char *buf, size_t size,
+                                            bool mqttExtras) {
+  return faStatusJsonRenderScoped(in, buf, size, mqttExtras, false);
 }

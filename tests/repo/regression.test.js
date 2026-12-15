@@ -170,6 +170,16 @@ test('LCD UI memakai state machine murni, bukan delay', () => {
             'state LCD harus dipilih sebelum guard LCD');
 });
 
+test('web_ui.h hanya menulis teks, tanpa sink HTML mentah', () => {
+  // CSP halaman masih mengizinkan script inline, jadi injeksi harus dicegah
+  // di sumber: UI bawaan firmware hanya boleh memakai textContent.
+  for (const sink of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write']) {
+    const re = new RegExp(`\\b${sink.replace('.', '\\.')}\\b`);
+    assert.doesNotMatch(webui, re, `web_ui.h tidak boleh memakai ${sink}`);
+  }
+  assert.match(webui, /\.textContent\s*=/, 'UI harus menulis lewat textContent');
+});
+
 test('baris function di HTML/JS diindentasi satu spasi untuk ino2cpp', () => {
   const lines = webui.split(/\r?\n/).filter((line) => /^\s*function\b/.test(line));
   assert.ok(lines.length >= 6, 'baris function di web_ui.h tidak ditemukan');

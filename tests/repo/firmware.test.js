@@ -195,6 +195,16 @@ test('handleStatus mengirim 500 saat builder gagal', () => {
   assert.match(handler, /server\.send\(500, "text\/plain; charset=utf-8"/);
 });
 
+test('handleStatus menyembunyikan identitas jaringan dari pembaca anonim', () => {
+  const handler = ino.slice(ino.indexOf('static void handleStatus('), ino.indexOf('static void handleHistory('));
+  // Jalur publik memakai renderer redaksi; hanya request terotorisasi
+  // (requestAuthorized, senyap: tidak mengirim 401) yang melihat ssid/ip/device_id.
+  assert.match(handler, /requestAuthorized\(\)/);
+  assert.match(handler, /faStatusJsonRenderPublic\(&snap, body, sizeof\(body\), false\)/);
+  assert.doesNotMatch(handler, /(?<!request)authorized\(\)/,
+    'handleStatus tidak boleh memakai authorized() yang mengirim 401 untuk request publik');
+});
+
 test('riwayat di-stream tanpa buffer statis', () => {
   const history = ino.slice(ino.indexOf('static void handleHistory()'), ino.indexOf('static void handleChart()'));
   assert.ok(history.includes('server.setContentLength(CONTENT_LENGTH_UNKNOWN)'));
