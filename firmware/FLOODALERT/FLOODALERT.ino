@@ -146,6 +146,8 @@ struct HistSample {
   int raw;
   float volts;
   bool wet;
+  // 0..4 saat sampel diambil (faHistoryLevel); bukan turunan ulang di dashboard.
+  uint8_t level;
 };
 
 static WebServer server(80);
@@ -731,9 +733,10 @@ static void handleHistory() {
   for (int i = 0; i < histCount; ++i) {
     const int idx = histAt(i);
     char row[96];
-    snprintf(row, sizeof(row), "%s{\"t\":%lu,\"raw\":%d,\"v\":%.3f,\"wet\":%s}",
+    snprintf(row, sizeof(row),
+             "%s{\"t\":%lu,\"raw\":%d,\"v\":%.3f,\"wet\":%s,\"level\":%u}",
              i ? "," : "", hist[idx].t_s, hist[idx].raw, hist[idx].volts,
-             onOff(hist[idx].wet));
+             onOff(hist[idx].wet), (unsigned)hist[idx].level);
     server.sendContent(row);
   }
   server.sendContent("]");
@@ -971,6 +974,12 @@ static void sampleHistory() {
   hist[histHead].raw = raw;
   hist[histHead].volts = volts;
   hist[histHead].wet = wet;
+#if defined(FLOODALERT_MODE_4LEVEL)
+  // Skala air elektroda yang sama dengan status live (histeresis levelWater).
+  hist[histHead].level = (uint8_t)faHistoryLevel(levelWater, wet);
+#else
+  hist[histHead].level = (uint8_t)faHistoryLevel(0, wet);
+#endif
   histHead = (histHead + 1) % HIST_LEN;
   if (histCount < HIST_LEN) ++histCount;
 }

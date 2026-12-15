@@ -892,6 +892,18 @@ static inline bool faEnrollBodyOnly(bool isPost, bool hasPlain, bool hasT,
          firstArgPlain;
 }
 
+// --- history level --------------------------------------------------------
+// Level 0..4 untuk satu baris riwayat. Mode 4-level meneruskan skala air
+// elektroda yang sama dengan water_level di /api/status (sudah berhisteresis);
+// mode satu-level hanya tahu basah/kering sehingga basah dipetakan ke L1 (batas
+// bawah, sama dengan perilaku dashboard lama). Nilai di luar 0..4 dijepit.
+static inline int faHistoryLevel(int waterLevel, bool wet) {
+  if (waterLevel < 0) waterLevel = 0;
+  if (waterLevel > 4) waterLevel = 4;
+  if (waterLevel > 0) return waterLevel;
+  return wet ? 1 : 0;
+}
+
 // --- LCD row formatting ---------------------------------------------------
 // Copy at most `width` printable characters from src into dst and pad the
 // remainder with spaces, then NUL-terminate. This guarantees that a shorter

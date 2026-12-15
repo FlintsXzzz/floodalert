@@ -213,12 +213,21 @@ test('export CSV di-stream tanpa buffer statis', () => {
   assert.ok(!exp.includes('static char body[4096]'));
 });
 
-test('riwayat sensor memakai kolom t,raw,v,wet tanpa mw atau NA', () => {
+test('riwayat sensor memakai kolom t,raw,v,wet,level tanpa mw atau NA', () => {
   const history = ino.slice(ino.indexOf('static void handleHistory()'), ino.indexOf('static void handleChart()'));
-  assert.ok(history.includes('%s{\\"t\\":%lu,\\"raw\\":%d,\\"v\\":%.3f,\\"wet\\":%s}'),
-    'format JSON riwayat harus memakai kolom t,raw,v,wet');
+  assert.ok(history.includes('%s{\\"t\\":%lu,\\"raw\\":%d,\\"v\\":%.3f,\\"wet\\":%s,\\"level\\":%u}'),
+    'format JSON riwayat harus memakai kolom t,raw,v,wet,level');
+  assert.ok(history.includes('(unsigned)hist[idx].level'), 'level baris riwayat harus dikirim');
   assert.ok(!history.includes('mw'), 'kolom riwayat mw harus dihapus');
   assert.ok(!history.includes('NA'), 'sentinel NA tidak boleh dipakai');
+
+  // Level dihitung sekali saat sampel, memakai derivasi yang sama dengan status live.
+  const sample = ino.slice(ino.indexOf('static void sampleHistory()'), ino.indexOf('#include "mqtt.h"'));
+  assert.ok(sample.includes('hist[histHead].level = (uint8_t)faHistoryLevel(levelWater, wet);'),
+    'mode 4-level harus memakai levelWater (skala air yang sama dengan /api/status)');
+  assert.ok(sample.includes('hist[histHead].level = (uint8_t)faHistoryLevel(0, wet);'),
+    'mode satu-level: basah dipetakan ke L1');
+  assert.ok(ino.includes('uint8_t level;'), 'HistSample harus menyimpan level');
 });
 
 test('export CSV memakai kolom t,raw,v,wet tanpa mw atau NA', () => {
