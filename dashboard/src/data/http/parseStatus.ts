@@ -2,10 +2,11 @@ import { deriveLevel, isLevel, makeChannels } from '../../domain/levels';
 import type { DeviceInfo, Level, LevelSnapshot, SensorChannel } from '../../domain/types';
 
 /**
- * Parses the proposed `GET /api/status` contract (docs/API-CONTRACT.md).
- * The current firmware (v0.2.0) does NOT implement this contract yet; it
- * returns a single-threshold ADC status. Unknown shapes are rejected with a
- * readable reason instead of being guessed at.
+ * Parses the `GET /api/status` contract (docs/API-CONTRACT.md).
+ * The firmware serves this endpoint, but the `sensors` block is only
+ * present in a `FLOODALERT_MODE_4LEVEL` build; the default single-threshold
+ * ADC status is rejected. Unknown shapes are rejected with a readable
+ * reason instead of being guessed at.
  */
 interface ParsedStatus {
   snapshot: LevelSnapshot;

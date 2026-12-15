@@ -1,6 +1,6 @@
 # ESP32 API contract (proposed)
 
-> **Status: proposal.** The current firmware in `FlintsXzzz/floodalert` does not implement these endpoints. It serves a single-threshold ADC status. Until the firmware adds `GET /api/status` in this shape, Live mode will show a readable contract error instead of guessing.
+> **Status: partially implemented.** The firmware serves `GET /api/status` and `GET /api/history`; the `sensors` block in the status document below requires a `FLOODALERT_MODE_4LEVEL` build, and the dashboard rejects status payloads without it (`ContractError`). Against the default single-threshold build, Live mode shows a readable contract error instead of guessing. `GET /api/levels` is not implemented.
 
 The dashboard calls the device over plain HTTP on the local network. The polling interval is 2 s, each request has a 3 s timeout, and failures back off up to 15 s. Polling pauses while the tab is hidden.
 

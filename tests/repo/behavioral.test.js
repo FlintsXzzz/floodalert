@@ -245,13 +245,13 @@ test('header anti-clickjacking dan cookie flag opsional', () => {
 test('public reads dapat diproteksi lewat flag opsional', () => {
   assert.match(ino, /static bool publicReadsAllowed\(\)/);
   assert.match(ino, /#if defined\(FLOODALERT_AUTH_PUBLIC_READS\)/);
-  for (const name of ['handleHistory', 'handleExport', 'handleChart']) {
+  for (const name of ['handleStatus', 'handleHistory', 'handleExport', 'handleChart']) {
     const at = ino.indexOf(`static void ${name}()`);
     const body = ino.slice(at, ino.indexOf('static void ', at + 5));
     assert.match(body, /if \(!publicReadsAllowed\(\)\) return;/);
   }
-  // / dan /api/status tidak berubah.
-  assert.doesNotMatch(ino, /static void handleStatus\(\) \{\s*if \(!publicReadsAllowed/);
+  // / tetap publik: halaman enrolmen token harus bisa dibuka tanpa cookie.
+  assert.doesNotMatch(ino, /static void handleRoot\(\) \{\s*if \(!publicReadsAllowed/);
 });
 
 test('OTA signed opt-in dan sandi dummy CI valid (tanpa seed produksi)', () => {

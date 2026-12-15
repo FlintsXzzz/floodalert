@@ -707,6 +707,7 @@ static FaStatusSnapshot captureStatus() {
 }
 
 static void handleStatus() {
+  if (!publicReadsAllowed()) return;
   static char body[STATUS_BUF];
   FaStatusSnapshot snap = captureStatus();
   if (!faStatusJsonRender(&snap, body, sizeof(body), false)) {

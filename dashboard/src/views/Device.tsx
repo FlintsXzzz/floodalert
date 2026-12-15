@@ -92,7 +92,7 @@ export function Device() {
             </Button>
           </div>
           <p className="text-xs text-muted">
-            Reads <code className="font-mono">GET /api/status</code>. The current firmware does not serve this endpoint yet, so a live connection will show an error until it does. See docs/API-CONTRACT.md.
+            Reads <code className="font-mono">GET /api/status</code>. Live mode requires a firmware built with <code className="font-mono">FLOODALERT_MODE_4LEVEL</code>; the default single-threshold build is rejected with a contract error. See docs/API-CONTRACT.md.
           </p>
         </form>
       </Card>
