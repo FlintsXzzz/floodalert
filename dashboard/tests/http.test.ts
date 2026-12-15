@@ -145,6 +145,26 @@ describe('parseHistoryRows', () => {
     expect(parseHistoryRows([], now)).toEqual([]);
     expect(parseHistoryRows([null, 'x', { t: 'y', wet: true }, { t: 3 }], now)).toEqual([]);
   });
+  it('falls back to wet when a firmware level is present but invalid', () => {
+    // isLevel() rejects out-of-range and non-number levels, so the row must
+    // degrade to the wet lower bound instead of leaking an invalid level.
+    const rows = [
+      { t: 10, raw: 100, v: 0.5, wet: false, level: 9 },
+      { t: 11, raw: 120, v: 0.6, wet: true, level: -1 },
+      { t: 12, raw: 130, v: 0.7, wet: true, level: '2' },
+    ];
+    expect(parseHistoryRows(rows, now)).toEqual([
+      { t: now - 2000, level: 0 },
+      { t: now - 1000, level: 1 },
+      { t: now, level: 1 },
+    ]);
+  });
+  it('drops rows whose wet flag is not a boolean', () => {
+    // "yes"/1 are truthy, but the firmware contract says boolean; a truthy
+    // coercion here would invent a level from a malformed row.
+    const rows = [{ t: 10, wet: 'yes' }, { t: 11, wet: 1 }, { t: 12, wet: false }];
+    expect(parseHistoryRows(rows, now)).toEqual([{ t: now, level: 0 }]);
+  });
 });
 
 describe('loadHistory', () => {
@@ -223,6 +243,29 @@ describe('parseStatus contract', () => {
     expect(parsed.device.deviceId).toBe('FLOODALERT-01');
     expect(parsed.device.wifi).toEqual({ mode: 'sta', ssid: 'LAB-FISIKA', rssi: -63 });
     expect(parsed.warning).toBeUndefined();
+  });
+  it('rejects type-confused level and electrode fields instead of coercing', () => {
+    expect(() => parseStatus({ ...canonical, water_level: '3' }, Date.now(), null)).toThrow(/water_level/);
+    expect(() => parseStatus({ ...canonical, sensors: { ...canonical.sensors, level_1: 'true' } }, Date.now(), null)).toThrow(
+      /must be true or false/,
+    );
+    expect(() => parseStatus({ ...canonical, sensors: { ...canonical.sensors, level_2: 1 } }, Date.now(), null)).toThrow(
+      ContractError,
+    );
+  });
+  it('degrades when wifi, ip and device_id are absent rather than empty', () => {
+    const bare = { ...canonical, device_id: undefined, ip: undefined, wifi: undefined };
+    const parsed = parseStatus(bare, Date.now(), null);
+    expect(parsed.device.deviceId).toBe('FLOODALERT');
+    expect(parsed.device.ip).toBeNull();
+    expect(parsed.device.wifi).toEqual({ mode: 'unknown', ssid: null, rssi: null });
+    expect(parsed.snapshot.level).toBe(2);
+  });
+  it('treats a malformed wifi value as unknown metadata without hiding the level', () => {
+    // wifi is optional metadata: a wrong type must not reject a valid reading.
+    const parsed = parseStatus({ ...canonical, wifi: 'sta' }, Date.now(), null);
+    expect(parsed.device.wifi).toEqual({ mode: 'unknown', ssid: null, rssi: null });
+    expect(parsed.snapshot.level).toBe(2);
   });
   it('accepts a public payload without network identifiers', () => {
     // Firmware publishes /api/status without device_id/ssid/rssi/ip to

@@ -570,6 +570,72 @@ void test_fa_mode_helpers(void) {
   TEST_ASSERT_EQUAL_INT(FA_MODE_AUTO, faCycleModeValue(FA_MODE_TEST));
 }
 
+void test_fa_mode_cycle_wraps(void) {
+  // Full cycle AUTO -> SILENT -> TEST -> AUTO (the existing test pins only
+  // the last hop).
+  TEST_ASSERT_EQUAL_INT(FA_MODE_SILENT, faCycleModeValue(FA_MODE_AUTO));
+  TEST_ASSERT_EQUAL_INT(FA_MODE_TEST, faCycleModeValue(FA_MODE_SILENT));
+  TEST_ASSERT_EQUAL_INT(FA_MODE_AUTO, faCycleModeValue(FA_MODE_TEST));
+}
+
+// --- MQTT helpers that were only exercised indirectly ----------------------
+void test_fa_mqtt_pure_helpers(void) {
+  TEST_ASSERT_FALSE(faMqttConfigured(nullptr));
+  TEST_ASSERT_FALSE(faMqttConfigured(""));
+  TEST_ASSERT_FALSE(faMqttConfigured(FA_BROKER_PLACEHOLDER));
+  TEST_ASSERT_TRUE(faMqttConfigured("192.0.2.10"));
+
+  char id[8];
+  memset(id, 'x', sizeof(id));
+  faMqttDeviceId(0xAABBCCDDEEFFULL, id, sizeof(id));
+  TEST_ASSERT_EQUAL_STRING("ddeeff", id);  // low 24 bits, lowercase hex
+  char tiny[6];
+  memset(tiny, 'x', sizeof(tiny));
+  faMqttDeviceId(0xAABBCCDDEEFFULL, tiny, sizeof(tiny));
+  TEST_ASSERT_EQUAL_CHAR('x', tiny[0]);  // too small: no partial write
+  faMqttDeviceId(0xAABBCCDDEEFFULL, nullptr, sizeof(id));  // NULL-safe
+
+  TEST_ASSERT_TRUE(faMqttShouldAttempt(100, 50, 50));   // exactly at the window
+  TEST_ASSERT_FALSE(faMqttShouldAttempt(100, 50, 51));  // one ms early
+  // uint32_t subtraction: rollover must not look like a huge wait.
+  // 10 - 0xFFFFFFF0 wraps to 26 ms elapsed.
+  TEST_ASSERT_TRUE(faMqttShouldAttempt(10, 0xFFFFFFF0u, 26u));
+  TEST_ASSERT_FALSE(faMqttShouldAttempt(10, 0xFFFFFFF0u, 27u));
+}
+
+// --- origin authority helpers (previously only via faOriginAllowed) -------
+void test_fa_authority_helpers(void) {
+  TEST_ASSERT_TRUE(faAuthorityEqual("Host", 4, "host", 4));   // case-insensitive
+  TEST_ASSERT_FALSE(faAuthorityEqual("host", 4, "hous", 4));
+  TEST_ASSERT_FALSE(faAuthorityEqual("host", 4, "hosts", 5));
+  TEST_ASSERT_FALSE(faAuthorityEqual(nullptr, 0, "host", 4));
+
+  const char *host = nullptr;
+  const char *port = nullptr;
+  size_t hostLen = 0;
+  size_t portLen = 0;
+  TEST_ASSERT_TRUE(faSplitAuthority("example.test", 12, &host, &hostLen, &port, &portLen));
+  TEST_ASSERT_EQUAL_INT(12, (int)hostLen);
+  TEST_ASSERT_EQUAL_INT(0, (int)portLen);
+  TEST_ASSERT_NULL(port);
+  TEST_ASSERT_TRUE(faSplitAuthority("example.test:8080", 17, &host, &hostLen, &port, &portLen));
+  TEST_ASSERT_EQUAL_INT(12, (int)hostLen);
+  TEST_ASSERT_EQUAL_INT(4, (int)portLen);
+  // userinfo, multiple colons, empty host/port and non-numeric ports rejected.
+  TEST_ASSERT_FALSE(faSplitAuthority("user@host", 9, &host, &hostLen, &port, &portLen));
+  TEST_ASSERT_FALSE(faSplitAuthority("a:b:c", 5, &host, &hostLen, &port, &portLen));
+  TEST_ASSERT_FALSE(faSplitAuthority(":80", 3, &host, &hostLen, &port, &portLen));
+  TEST_ASSERT_FALSE(faSplitAuthority("host:", 5, &host, &hostLen, &port, &portLen));
+  TEST_ASSERT_FALSE(faSplitAuthority("host:8a", 7, &host, &hostLen, &port, &portLen));
+  TEST_ASSERT_FALSE(faSplitAuthority(nullptr, 0, &host, &hostLen, &port, &portLen));
+
+  // Compatibility wrapper: invalid or absent port falls back, never 0.
+  TEST_ASSERT_EQUAL_UINT(8080u, faPortNumber("8080", 4, 80u));
+  TEST_ASSERT_EQUAL_UINT(80u, faPortNumber("0", 1, 80u));
+  TEST_ASSERT_EQUAL_UINT(80u, faPortNumber("70000", 5, 80u));
+  TEST_ASSERT_EQUAL_UINT(80u, faPortNumber(nullptr, 0, 80u));
+}
+
 // --- MQTT / Home Assistant contract --------------------------------------
 void test_fa_mqtt_contract(void) {
   // Exactly seven entities, pinned ids and (id, component) pairs; the INA219
@@ -934,6 +1000,14 @@ void test_fa_history_level(void) {
   TEST_ASSERT_EQUAL_INT(4, faHistoryLevel(9, true));
 }
 
+void test_fa_history_level_edges(void) {
+  // A positive explicit level wins even when the wet flag is stale/false.
+  TEST_ASSERT_EQUAL_INT(1, faHistoryLevel(1, false));
+  TEST_ASSERT_EQUAL_INT(2, faHistoryLevel(2, true));
+  // Clamping happens first: -2 becomes 0, then wet lifts it to L1.
+  TEST_ASSERT_EQUAL_INT(1, faHistoryLevel(-2, true));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa_clamp_adc);
@@ -961,6 +1035,9 @@ int main() {
   RUN_TEST(test_fa_valid_delay_seconds);
   RUN_TEST(test_fa_auth_helpers);
   RUN_TEST(test_fa_mode_helpers);
+  RUN_TEST(test_fa_mode_cycle_wraps);
+  RUN_TEST(test_fa_mqtt_pure_helpers);
+  RUN_TEST(test_fa_authority_helpers);
   RUN_TEST(test_fa_mqtt_contract);
   RUN_TEST(test_fa_origin_allowed);
   RUN_TEST(test_fa_enroll_body_only);
@@ -975,5 +1052,6 @@ int main() {
   RUN_TEST(test_fa_lcd_ascii_art_geometry);
   RUN_TEST(test_fa_lcd_progress_uses_real_steps);
   RUN_TEST(test_fa_history_level);
+  RUN_TEST(test_fa_history_level_edges);
   return UNITY_END();
 }
