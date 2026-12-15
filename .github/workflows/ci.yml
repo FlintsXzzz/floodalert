@@ -274,6 +274,12 @@ jobs:
       - name: Pasang dependensi
         run: npm install
 
+      # Gate audit dependensi produksi (dashboard tidak punya lockfile
+      # ter-commit; audit memakai pohon hasil npm install). Perbaikan
+      # dependensi dilakukan di PR terpisah, bukan di job ini.
+      - name: Audit dependensi produksi
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Typecheck
         run: npm run typecheck
 

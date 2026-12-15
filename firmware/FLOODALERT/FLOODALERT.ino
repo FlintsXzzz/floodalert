@@ -15,6 +15,7 @@
 #include <ESPmDNS.h>
 #include <LiquidCrystal_I2C.h>
 #include <Preferences.h>
+#include <esp_task_wdt.h>
 #include <esp_random.h>
 #include <bootloader_random.h>
 #include "logic.h"
@@ -124,6 +125,10 @@ static const char FA_VERSION[] = "v0.2.0";
 static const unsigned long SAVE_MS = 60000UL;
 static const unsigned long STA_TIMEOUT_MS = 20000UL;
 static const unsigned long ACTION_GATE_MS = 300UL;
+// Watchdog task loop. 30 dtk: cukup longgar untuk satu iterasi OTA/HTTP/MQTT
+// yang memblok, cukup ketat untuk me-reboot loop yang macet permanen.
+static const uint32_t WDT_TIMEOUT_MS = 30000;
+static bool loopWdtActive = false;
 // Riwayat pembacaan sensor disimpan tiap 1 detik (60 sampel = 60 detik).
 // Pengukuran daya/energi tidak lagi dilakukan firmware; lihat multimeter.
 static const unsigned long HIST_SAMPLE_MS = 1000UL;
@@ -459,6 +464,21 @@ static bool authorized() {
   return true;
 }
 
+// Cek otorisasi senyap untuk route baca: aturan cookie/token sama dengan
+// authorized(), tetapi tidak mengirim respons dan tidak menyentuh slot
+// throttle. Dipakai handleStatus untuk memutuskan apakah identitas jaringan
+// (device_id/ssid/rssi/ip) boleh masuk payload yang dapat dibaca publik.
+static bool requestAuthorized() {
+  if (!tokenEnrolled) return false;
+  const uint32_t ip = faClientIp();
+  if (!authAllowedNow(ip)) return false;
+  char cookie[65];
+  return faFindCookieValue(server.header("Cookie").c_str(), COOKIE_NAME,
+                           cookie, sizeof(cookie)) &&
+         faValidCookieValue(cookie, sizeof(cookie) - 1) &&
+         faTokenEquals(cookie, tokenValue);
+}
+
 // Gate dipasang SETELAH validasi argumen: input buruk tidak memakan slot.
 static bool actionAllowed() {
   const unsigned long now = millis();
@@ -710,7 +730,13 @@ static void handleStatus() {
   if (!publicReadsAllowed()) return;
   static char body[STATUS_BUF];
   FaStatusSnapshot snap = captureStatus();
-  if (!faStatusJsonRender(&snap, body, sizeof(body), false)) {
+  // Identitas jaringan hanya untuk pembaca terautentikasi. Saat public reads
+  // dimatikan, gerbang di atas sudah menolak yang tanpa token; saat publik,
+  // pembaca anonim tetap mendapat status tanpa ssid/ip/device_id.
+  const bool ok = requestAuthorized()
+                      ? faStatusJsonRender(&snap, body, sizeof(body), false)
+                      : faStatusJsonRenderPublic(&snap, body, sizeof(body), false);
+  if (!ok) {
     sendHeaders();
     server.send(500, "text/plain; charset=utf-8", "Gagal menyusun status");
     return;
@@ -1329,10 +1355,36 @@ void setup() {
   lastLcdMs = lastSensorMs;
   lastSaveMs = lastSensorMs;
   persistMachine.lastSavedMs = lastSaveMs;
+
+  // Watchdog task loop. Core Arduino sudah menginisialisasi TWDT (5 dtk,
+  // panic, idle CPU0), jadi esp_task_wdt_init() akan gagal INVALID_STATE;
+  // konfigurasi diubah lewat esp_task_wdt_reconfigure(). idle_core_mask
+  // dipertahankan dari sdkconfig agar pengawasan task idle tidak hilang.
+  // setup() berjalan di task loop, jadi esp_task_wdt_add(nullptr) mendaftarkan
+  // task yang sama dengan loop().
+  esp_task_wdt_config_t wdtConfig = {};
+  wdtConfig.timeout_ms = WDT_TIMEOUT_MS;
+  wdtConfig.trigger_panic = true;
+#if defined(CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0) && CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0
+  wdtConfig.idle_core_mask |= 1U << 0;
+#endif
+#if defined(CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1) && CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1
+  wdtConfig.idle_core_mask |= 1U << 1;
+#endif
+  if (esp_task_wdt_reconfigure(&wdtConfig) != ESP_OK) {
+    Serial.println("WDT: gagal mengubah konfigurasi; task loop tidak diawasi");
+  } else if (esp_task_wdt_add(nullptr) != ESP_OK) {
+    Serial.println("WDT: gagal mendaftarkan task loop");
+  } else {
+    loopWdtActive = true;
+  }
   Serial.println("FLOODALERT siap");
 }
 
 void loop() {
+  // Beri makan watchdog di awal iterasi: satu iterasi (mis. handleClient/OTA)
+  // harus selesai di bawah WDT_TIMEOUT_MS.
+  if (loopWdtActive) esp_task_wdt_reset();
   const unsigned long now = millis();
   pollSerialProvisioning();
   server.handleClient();
