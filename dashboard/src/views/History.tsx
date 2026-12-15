@@ -49,7 +49,7 @@ export function History() {
         {status === 'loading' ? (
           <Skeleton className="h-[260px] w-full" />
         ) : steps.length === 0 ? (
-          <EmptyState icon={<LineChart size={20} />} title="No history yet" body={mode === 'device' ? 'The device has not provided /api/levels yet. New readings are recorded here while this page is open.' : 'History will appear as readings arrive.'} />
+          <EmptyState icon={<LineChart size={20} />} title="No history yet" body={mode === 'device' ? 'The device has not provided /api/history yet. New readings are recorded here while this page is open.' : 'History will appear as readings arrive.'} />
         ) : (
           <StepChart steps={steps} from={from} to={now} height={260} staleAfter={connection !== 'online' && snapshot ? snapshot.timestamp : null} />
         )}

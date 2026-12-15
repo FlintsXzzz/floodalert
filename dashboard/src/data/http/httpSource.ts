@@ -1,5 +1,5 @@
 import { isLevel } from '../../domain/levels';
-import type { DeviceErrorKind, DeviceInfo, LevelSnapshot, LevelStep } from '../../domain/types';
+import type { DeviceErrorKind, DeviceInfo, Level, LevelSnapshot, LevelStep } from '../../domain/types';
 import { LINK, type FloodSource } from '../source';
 import { ContractError, parseStatus } from './parseStatus';
 
@@ -26,6 +26,42 @@ export function classifyError(err: unknown): DeviceErrorKind {
   return errorDetail(err, '').kind;
 }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null;
+}
+
+/**
+ * Normalizes `GET /api/history` rows into level steps.
+ *
+ * Firmware rows answer `{ "t": <uptime seconds>, "raw", "v", "wet", "level" }`:
+ * `t` is `millis()/1000`, not epoch, so the newest row is anchored to `now`.
+ * `level` (0..4 at sample time) is used verbatim when present; rows from older
+ * firmware omit it and fall back to `wet`, which only says that some electrode
+ * is wet (level > 0) and is therefore a L1 lower bound. Rows from the proposed
+ * contract (`{ "t": <epoch seconds>, "level": 0..4 }`, no `wet`) are used
+ * verbatim.
+ */
+export function parseHistoryRows(rows: readonly unknown[], now: number): LevelStep[] {
+  const firmware = rows.filter(
+    (r): r is { t: number; wet: boolean; level?: unknown } =>
+      isRecord(r) && typeof r.t === 'number' && Number.isFinite(r.t) && typeof r.wet === 'boolean',
+  );
+  const newest = firmware[firmware.length - 1];
+  if (newest) {
+    // Drop samples with a larger uptime than the newest one: the ring spans a
+    // reboot and those rows belong to the previous boot.
+    return firmware
+      .filter((r) => r.t <= newest.t)
+      .map((r) => ({ t: now - (newest.t - r.t) * 1000, level: isLevel(r.level) ? r.level : r.wet ? 1 : 0 }));
+  }
+
+  const leveled = rows.filter(
+    (r): r is { t: number; level: Level } =>
+      isRecord(r) && typeof r.t === 'number' && Number.isFinite(r.t) && isLevel(r.level),
+  );
+  return leveled.map((r) => ({ t: r.t * 1000, level: r.level }));
+}
+
 /**
  * ESP32 adapter over HTTP polling. Polls only while the tab is visible and
  * backs off after failures, so an unreachable device costs almost nothing.
@@ -44,8 +80,7 @@ export function createHttpSource(baseUrl: string): FloodSource {
 
   const emitDevice = (d: DeviceInfo) => deviceSubs.forEach((cb) => cb(d));
 
-  const fail = (detail: string, kind: DeviceErrorKind) => {
-    failures++;
+  const reportFailure = (detail: string, kind: DeviceErrorKind) => {
     emitDevice({
       deviceId: 'FLOODALERT',
       connection: 'error',
@@ -58,6 +93,11 @@ export function createHttpSource(baseUrl: string): FloodSource {
       detail,
       errorKind: kind,
     });
+  };
+
+  const fail = (detail: string, kind: DeviceErrorKind) => {
+    failures++;
+    reportFailure(detail, kind);
   };
 
   async function poll() {
@@ -124,14 +164,19 @@ export function createHttpSource(baseUrl: string): FloodSource {
     },
     async loadHistory(sinceMs) {
       try {
-        const res = await fetch(`${base}/api/levels?since=${Math.floor(sinceMs / 1000)}`, { cache: 'no-store' });
-        if (!res.ok) return [];
-        const rows: unknown = await res.json();
-        if (!Array.isArray(rows)) return [];
-        return rows
-          .filter((r): r is { t: number; level: number } => typeof r?.t === 'number' && isLevel(r?.level))
-          .map((r) => ({ t: r.t * 1000, level: r.level }) as LevelStep);
-      } catch {
+        // The firmware serves /api/history and ignores a `since` query, so the
+        // range is filtered here after the rows are normalized.
+        const res = await fetch(`${base}/api/history`, { cache: 'no-store' });
+        if (!res.ok) throw new HttpError(res.status);
+        const body: unknown = await res.json();
+        if (!Array.isArray(body)) throw new ContractError('history response is not an array');
+        return parseHistoryRows(body, Date.now()).filter((s) => s.t >= sinceMs);
+      } catch (err) {
+        if (disposed) return [];
+        // Surface the failure like poll() does; the store has no catch of its
+        // own, so a silent [] would hide a broken history endpoint.
+        const { kind, detail } = errorDetail(err, base);
+        reportFailure(detail, kind);
         return [];
       }
     },

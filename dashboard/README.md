@@ -51,6 +51,7 @@ docs/              design and integration documents
 | [DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) | Design direction, tokens, type, severity colours, components, responsive rules |
 | [INFORMATION-ARCHITECTURE.md](docs/INFORMATION-ARCHITECTURE.md) | Screens, navigation, states and data flow |
 | [API-CONTRACT.md](docs/API-CONTRACT.md) | Proposed ESP32 endpoints and the firmware changes they need |
+| [COMPATIBILITY.md](../../docs/COMPATIBILITY.md) | What each firmware build actually serves, endpoint map, and the "4-level build required" deploy rule |
 | [QUALITY-AUDIT.md](docs/QUALITY-AUDIT.md) | What was verified, known limits and follow-ups |
 
 ## Swapping the data source

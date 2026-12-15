@@ -921,6 +921,19 @@ void test_fa_lcd_progress_uses_real_steps(void) {
   TEST_ASSERT_EQUAL_STRING("xxxx", small);
 }
 
+void test_fa_history_level(void) {
+  // Mode 4-level: skala air elektroda diteruskan apa adanya.
+  TEST_ASSERT_EQUAL_INT(0, faHistoryLevel(0, false));
+  TEST_ASSERT_EQUAL_INT(3, faHistoryLevel(3, true));
+  TEST_ASSERT_EQUAL_INT(4, faHistoryLevel(4, true));
+  // Mode satu-level: hanya basah/kering, basah = batas bawah L1.
+  TEST_ASSERT_EQUAL_INT(1, faHistoryLevel(0, true));
+  // Nilai di luar rentang dijepit, bukan dibiarkan lolos ke JSON.
+  TEST_ASSERT_EQUAL_INT(0, faHistoryLevel(-2, false));
+  TEST_ASSERT_EQUAL_INT(4, faHistoryLevel(9, false));
+  TEST_ASSERT_EQUAL_INT(4, faHistoryLevel(9, true));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_fa_clamp_adc);
@@ -961,5 +974,6 @@ int main() {
   RUN_TEST(test_fa_lcd_state_keys);
   RUN_TEST(test_fa_lcd_ascii_art_geometry);
   RUN_TEST(test_fa_lcd_progress_uses_real_steps);
+  RUN_TEST(test_fa_history_level);
   return UNITY_END();
 }
