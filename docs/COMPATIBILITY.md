@@ -26,15 +26,20 @@ Notes:
   uses the local receipt time instead.
 - `led_red`/`led_green` aliases appear only in the MQTT payload (`mqttExtras`);
   the HTTP status document always uses `led`.
-- `/api/status` is always HTTP 200 in both builds; a different shape is still a
-  contract error in the dashboard.
+- `/api/status` is HTTP 200 in both builds by default; a different shape is
+  still a contract error in the dashboard. With `FLOODALERT_AUTH_PUBLIC_READS`
+  enabled, read routes (`/api/status`, `/api/history`, `/api/export`, `/chart`)
+  require the dashboard token and send an empty response otherwise.
 
 ## Endpoint map
 
 | Dashboard request | Firmware route | Response |
 | --- | --- | --- |
-| `GET {base}/api/status` | `/api/status` | JSON status document, always 200 |
-| `GET {base}/api/history` | `/api/history` | JSON array `[{"t":<uptime s>,"raw":<adc>,"v":<volt>,"wet":<bool>,"level":<0..4>}]`, always 200, streamed |
+| `GET {base}/api/status` | `/api/status` | JSON status document, 200 (token required only when `FLOODALERT_AUTH_PUBLIC_READS` is enabled) |
+| `GET {base}/api/history` | `/api/history` | JSON array `[{"t":<uptime s>,"raw":<adc>,"v":<volt>,"wet":<bool>,"level":<0..4>}]`, 200, streamed (token required only when `FLOODALERT_AUTH_PUBLIC_READS` is enabled) |
+| — (firmware-only) | `GET /api/config` | readback `{delay_s,sensor_on,sensor_off,mode}`; token required |
+| — (firmware-only) | `POST /api/config` | writes the same fields; token + matching `Origin` header, POST-only |
+| — (firmware-only) | `POST /api/override?mode=auto\|silent\|test` | sets mode and returns the full status document; token + matching `Origin` header, POST-only |
 | — (not called by the dashboard) | `/api/export` | CSV `t,raw,v,wet` |
 | — | `/chart` | firmware's own chart page |
 | — | `/` | firmware's own dashboard / token enrolment |
