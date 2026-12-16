@@ -165,7 +165,7 @@ test('enrolmen hanya dari badan POST polos, bukan query t', () => {
   assert.match(root, /server\.header\("Content-Length"\)/);
   assert.match(root, /server\.argName\(0\) == "plain"/);
   // Penolakan guard dijawab eksplisit, bukan halaman 200 tanpa pesan.
-  assert.match(root, /server\.send\(400, "text\/plain; charset=utf-8",/);
+  assert.match(root, /deny\(400, "Token harus di badan POST/);
   assert.match(root, /prefs\.putBool\("enrolled", true\) != 1/);
   assert.match(root, /503/);
   const ui = read('firmware/FLOODALERT/web_ui.h');

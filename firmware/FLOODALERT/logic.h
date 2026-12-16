@@ -847,6 +847,8 @@ static inline unsigned faPortNumber(const char *port, size_t len, unsigned fallb
 
 // Strict same-origin check for the local dashboard. `origin` must be exactly
 // "http://" + Host or "https://" + Host, where Host may itself carry a port.
+// https stays accepted defensively: a TLS-terminating proxy may front the
+// device even though WebServer serves plain HTTP on port 80 (QUALITY-BAR).
 static inline bool faOriginAllowed(const char *origin, const char *host) {
   if (!origin || !host) return false;
   const char *schemeEnd = strstr(origin, "://");

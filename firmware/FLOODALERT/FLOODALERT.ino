@@ -367,6 +367,11 @@ static void sendHeaders() {
   server.sendHeader("Cache-Control", "no-store");
 }
 
+static void deny(int code, const char *msg) {
+  sendHeaders();
+  server.send(code, "text/plain; charset=utf-8", msg);
+}
+
 // Alamat IP klien dipakai sebagai kunci throttle agar satu penyerang tidak
 // pernah memblokir sesi admin dari IP lain (tidak ada global lockout).
 static uint32_t faClientIp() {
@@ -434,16 +439,14 @@ static void sendAuthThrottled(uint32_t ip) {
   char retry[12];
   snprintf(retry, sizeof(retry), "%lu", waitS);
   server.sendHeader("Retry-After", retry);
-  sendHeaders();
-  server.send(429, "text/plain; charset=utf-8", "Terlalu banyak percobaan");
+  deny(429, "Terlalu banyak percobaan");
 }
 
 static bool authorized() {
   const uint32_t ip = faClientIp();
   if (!tokenEnrolled) {
     // A token that was never enrolled must never bypass authorization.
-    sendHeaders();
-    server.send(401, "text/plain; charset=utf-8", "Token belum terdaftar");
+    deny(401, "Token belum terdaftar");
     return false;
   }
   if (!authAllowedNow(ip)) {
@@ -456,8 +459,7 @@ static bool authorized() {
       !faValidCookieValue(cookie, sizeof(cookie) - 1) ||
       !faTokenEquals(cookie, tokenValue)) {
     authNoteFailure(ip);
-    sendHeaders();
-    server.send(401, "text/plain; charset=utf-8", "Token tidak valid");
+    deny(401, "Token tidak valid");
     return false;
   }
   authNoteSuccess(ip);
@@ -484,8 +486,7 @@ static bool actionAllowed() {
   const unsigned long now = millis();
   if (lastActionMs != 0 && now - lastActionMs < ACTION_GATE_MS) {
     server.sendHeader("Retry-After", "1");
-    sendHeaders();
-    server.send(429, "text/plain; charset=utf-8", "Terlalu cepat");
+    deny(429, "Terlalu cepat");
     return false;
   }
   lastActionMs = now;
@@ -591,6 +592,19 @@ static bool originAllowed() {
   return faOriginAllowed(server.header("Origin").c_str(), server.header("Host").c_str());
 }
 
+// Gerbang bersama route mutasi: metode harus POST dan Origin harus cocok.
+static bool postFromSameOrigin() {
+  if (server.method() != HTTP_POST) {
+    deny(405, "Metode harus POST");
+    return false;
+  }
+  if (!originAllowed()) {
+    deny(403, "Origin ditolak");
+    return false;
+  }
+  return true;
+}
+
 // Read-only endpoints stay public by default. Defining
 // FLOODALERT_AUTH_PUBLIC_READS protects them with the same dashboard token.
 static bool publicReadsAllowed() {
@@ -617,9 +631,7 @@ static void handleRoot() {
       argCount, firstArgPlain, bodyLength > 0);
   if (!bodyOnly && server.method() == HTTP_POST &&
       (server.hasArg("plain") || server.hasArg("t"))) {
-    sendHeaders();
-    server.send(400, "text/plain; charset=utf-8",
-                "Token harus di badan POST text/plain tanpa query");
+    deny(400, "Token harus di badan POST text/plain tanpa query");
     return;
   }
   if (bodyOnly) {
@@ -628,8 +640,7 @@ static void handleRoot() {
     // Host. Klien baris perintah harus menyertakan header Origin yang sah;
     // ketiadaan Origin tidak lagi diterima.
     if (!originAllowed()) {
-      sendHeaders();
-      server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
+      deny(403, "Origin ditolak");
       return;
     }
     if (!authAllowedNow(ip)) {
@@ -667,8 +678,7 @@ static void handleRoot() {
       return;
     }
     authNoteFailure(ip);
-    sendHeaders();
-    server.send(401, "text/plain; charset=utf-8", "Token tidak valid");
+    deny(401, "Token tidak valid");
     return;
   }
   sendHeaders();
@@ -808,16 +818,7 @@ static void handleConfig() {
     return;
   }
 
-  if (server.method() != HTTP_POST) {
-    sendHeaders();
-    server.send(405, "text/plain; charset=utf-8", "Metode harus POST");
-    return;
-  }
-  if (!originAllowed()) {
-    sendHeaders();
-    server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
-    return;
-  }
+  if (!postFromSameOrigin()) return;
   int newDelay = delayS;
   int newOn = sensorOn;
   int newOff = sensorOff;
@@ -825,37 +826,32 @@ static void handleConfig() {
   if (server.hasArg("delay_s")) {
     if (!faParseStrictInt(server.arg("delay_s").c_str(), &newDelay) ||
         !faValidDelaySeconds(newDelay)) {
-      sendHeaders();
-      server.send(400, "text/plain; charset=utf-8", "delay_s harus 5-200 detik");
+      deny(400, "delay_s harus 5-200 detik");
       return;
     }
   }
   if (server.hasArg("sensor_on")) {
     if (!faParseStrictInt(server.arg("sensor_on").c_str(), &newOn)) {
-      sendHeaders();
-      server.send(400, "text/plain; charset=utf-8", "Histeresis harus 10-20%");
+      deny(400, "Histeresis harus 10-20%");
       return;
     }
   }
   if (server.hasArg("sensor_off")) {
     if (!faParseStrictInt(server.arg("sensor_off").c_str(), &newOff)) {
-      sendHeaders();
-      server.send(400, "text/plain; charset=utf-8", "Histeresis harus 10-20%");
+      deny(400, "Histeresis harus 10-20%");
       return;
     }
   }
   if (server.hasArg("sensor_on") || server.hasArg("sensor_off")) {
     if (!faValidThreshold(newOn, newOff)) {
-      sendHeaders();
-      server.send(400, "text/plain; charset=utf-8", "Histeresis harus 10-20%");
+      deny(400, "Histeresis harus 10-20%");
       return;
     }
   }
   if (server.hasArg("mode")) {
     newMode = faParseMode(server.arg("mode").c_str());
     if (newMode < 0) {
-      sendHeaders();
-      server.send(400, "text/plain; charset=utf-8", "Mode tidak dikenal");
+      deny(400, "Mode tidak dikenal");
       return;
     }
   }
@@ -866,37 +862,23 @@ static void handleConfig() {
   sensorOff = newOff;
   mode = newMode;
   if (!persistState()) {
-    sendHeaders();
-    server.send(503, "text/plain; charset=utf-8",
-                "Konfigurasi aktif di memori; penyimpanan NVS gagal dan akan dicoba lagi");
+    deny(503, "Konfigurasi aktif di memori; penyimpanan NVS gagal dan akan dicoba lagi");
     return;
   }
   handleConfigReadback();
 }
 
 static void handleOverride() {
-  if (server.method() != HTTP_POST) {
-    sendHeaders();
-    server.send(405, "text/plain; charset=utf-8", "Metode harus POST");
-    return;
-  }
-  if (!originAllowed()) {
-    sendHeaders();
-    server.send(403, "text/plain; charset=utf-8", "Origin ditolak");
-    return;
-  }
+  if (!postFromSameOrigin()) return;
   const int newMode = faParseMode(server.arg("mode").c_str());
   if (newMode < 0) {
-    sendHeaders();
-    server.send(400, "text/plain; charset=utf-8", "Mode tidak dikenal");
+    deny(400, "Mode tidak dikenal");
     return;
   }
   if (!authorized() || !actionAllowed()) return;
   mode = newMode;
   if (!persistState()) {
-    sendHeaders();
-    server.send(503, "text/plain; charset=utf-8",
-                "Mode aktif di memori; penyimpanan NVS gagal dan akan dicoba lagi");
+    deny(503, "Mode aktif di memori; penyimpanan NVS gagal dan akan dicoba lagi");
     return;
   }
   // Return the FULL status document, not a partial {"mode":...} fragment, so
@@ -1023,6 +1005,16 @@ static bool lcdCommitRow(uint8_t row, const char *padded) {
   return true;
 }
 
+// Satu baris LCD: pad ke 20 kolom, tulis hanya bila isinya berubah.
+static void lcdRow(uint8_t row, const char *text) {
+  char line[LCD_COLUMNS + 1];
+  faPadRow(text, line, sizeof(line), LCD_COLUMNS);
+  if (lcdCommitRow(row, line)) {
+    lcd->setCursor(0, row);
+    lcd->print(line);
+  }
+}
+
 // Waktu animasi dapat dipercepat/dilewati lewat flag kompilasi tanpa mengubah
 // mesin status murni: -DFLOODALERT_BOOT_FAST (8x) atau -DFLOODALERT_BOOT_SKIP.
 // Alarm dan validasi sensor tetap diproses normal dalam kedua mode.
@@ -1061,7 +1053,6 @@ static void refreshLcd() {
   // Guard setelah pemilihan state: tanpa LCD pun state tetap maju sehingga
   // kadens animasi tidak tersangkut di layar splash selamanya.
   if (!lcdOk || !lcd) return;
-  char line[LCD_COLUMNS + 1];
   char src[LCD_ROWS][LCD_COLUMNS + 1];
 
   switch (lcdState) {
@@ -1181,26 +1172,10 @@ static void refreshLcd() {
       break;
   }
 
-  faPadRow(src[0], line, sizeof(line), LCD_COLUMNS);
-  if (lcdCommitRow(0, line)) {
-    lcd->setCursor(0, 0);
-    lcd->print(line);
-  }
-  faPadRow(src[1], line, sizeof(line), LCD_COLUMNS);
-  if (lcdCommitRow(1, line)) {
-    lcd->setCursor(0, 1);
-    lcd->print(line);
-  }
-  faPadRow(src[2], line, sizeof(line), LCD_COLUMNS);
-  if (lcdCommitRow(2, line)) {
-    lcd->setCursor(0, 2);
-    lcd->print(line);
-  }
-  faPadRow(src[3], line, sizeof(line), LCD_COLUMNS);
-  if (lcdCommitRow(3, line)) {
-    lcd->setCursor(0, 3);
-    lcd->print(line);
-  }
+  lcdRow(0, src[0]);
+  lcdRow(1, src[1]);
+  lcdRow(2, src[2]);
+  lcdRow(3, src[3]);
   lcdCacheValid = true;
 }
 

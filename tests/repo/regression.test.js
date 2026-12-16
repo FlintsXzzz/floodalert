@@ -51,30 +51,34 @@ test('originAllowed-helper harus dipakai oleh ketiga route', () => {
     ['handleConfig', 'static void handleConfig()', 'static void handleOverride()'],
     ['handleOverride', 'static void handleOverride()', 'static void initApPass()'],
   ]) {
-    assert.match(section(ino, start, end), /if \(!originAllowed\(\)\)/,
-                 `${name} harus memakai originAllowed()`);
+    const expected = name === 'handleRoot'
+      ? /if \(!originAllowed\(\)\)/
+      : /if \(!postFromSameOrigin\(\)\) return;/;
+    assert.match(section(ino, start, end), expected,
+                 `${name} harus memakai ${name === 'handleRoot' ? 'originAllowed' : 'postFromSameOrigin'}()`);
   }
 });
 
 test('handleRoot menolak origin tidak valid dengan 403', () => {
   const rootHandler = section(ino, 'static void handleRoot()', 'static void handleStatus()');
   assert.match(rootHandler, /if \(!originAllowed\(\)\)/);
-  assert.match(rootHandler, /server\.send\(403, "text\/plain; charset=utf-8", "Origin ditolak"\)/);
+  assert.match(rootHandler, /deny\(403, "Origin ditolak"\)/);
 });
 
 test('handleConfig mewajibkan POST untuk perubahan state', () => {
   const handler = section(ino, 'static void handleConfig()', 'static void handleOverride()');
-  assert.match(handler, /server\.method\(\) != HTTP_POST/);
-  assert.match(handler, /server\.send\(405, "text\/plain; charset=utf-8", "Metode harus POST"\)/);
-  assert.ok(handler.indexOf('HTTP_POST') < handler.indexOf('!authorized() || !actionAllowed()'),
+  assert.match(handler, /if \(!postFromSameOrigin\(\)\) return;/);
+  const gate = section(ino, 'static bool postFromSameOrigin()', 'static void handleRoot()');
+  assert.match(gate, /server\.method\(\) != HTTP_POST/);
+  assert.match(gate, /deny\(405, "Metode harus POST"\)/);
+  assert.ok(handler.indexOf('postFromSameOrigin') < handler.indexOf('!authorized() || !actionAllowed()'),
     'kontrol metode harus sebelum gerbang laju');
 });
 
 test('handleOverride mewajibkan POST dan menolak GET', () => {
   const handler = section(ino, 'static void handleOverride()', 'static void startAccessPoint()');
-  assert.match(handler, /server\.method\(\) != HTTP_POST/);
-  assert.match(handler, /server\.send\(405, "text\/plain; charset=utf-8", "Metode harus POST"\)/);
-  assert.ok(handler.indexOf('HTTP_POST') < handler.indexOf('!authorized() || !actionAllowed()'),
+  assert.match(handler, /if \(!postFromSameOrigin\(\)\) return;/);
+  assert.ok(handler.indexOf('postFromSameOrigin') < handler.indexOf('!authorized() || !actionAllowed()'),
     'kontrol metode harus sebelum gerbang laju');
 });
 
@@ -97,12 +101,13 @@ test('geometri LCD 20x4', () => {
 
 test('refreshLcd menulis empat baris terpadu', () => {
   const lcd = section(ino, 'static void refreshLcd()', 'void setup()');
-  assert.ok(lcd.includes('char line[LCD_COLUMNS + 1];'));
   assert.ok(lcd.includes('char text[LCD_COLUMNS + 1];'));
-  for (const row of ['0, 0', '0, 1', '0, 2', '0, 3']) {
-    assert.ok(lcd.includes(`setCursor(${row})`), `baris ${row} tidak ditemukan`);
+  const lcdRowHelper = section(ino, 'static void lcdRow(', 'static void refreshLcd()');
+  assert.ok(lcdRowHelper.includes('faPadRow(text, line, sizeof(line), LCD_COLUMNS);'));
+  assert.ok(lcdRowHelper.includes('lcd->setCursor(0, row);'));
+  for (let row = 0; row < 4; row++) {
+    assert.ok(lcd.includes(`lcdRow(${row}, src[${row}]);`), `baris ${row} tidak lewat lcdRow`);
   }
-  assert.equal((lcd.match(/faPadRow\(/g) || []).length, 4, 'semua empat baris harus dipadukan');
   assert.ok(lcd.includes('MODE:%s'), 'baris keempat harus menampilkan mode aktif');
 });
 
